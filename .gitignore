@@ -48,3 +48,7 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local planning & notes
+todo.md
+
