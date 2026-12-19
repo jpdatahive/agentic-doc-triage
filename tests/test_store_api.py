@@ -269,4 +269,4 @@ def test_multi_upload_and_erp_batch_dispatch_endpoints(client: TestClient) -> No
     exported_html = client.get("/ui/queue?tab=exported")
     assert exported_html.status_code == 200
     assert batch_id in exported_html.text
-    assert "04 HISTÓRICO DE LOTES ENVIADOS AO ERP (1)" in exported_html.text
+    assert "HISTÓRICO DE LOTES ENVIADOS AO ERP (1)" in exported_html.text

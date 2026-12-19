@@ -47,23 +47,23 @@
 
     body {
       margin: 0;
-      padding: 20px 24px 32px;
+      padding: 28px 32px 44px;
       background: var(--bg);
       color: var(--ink);
       font-family: var(--font-mono);
       font-size: 13px;
-      line-height: 1.5;
+      line-height: 1.55;
     }
 
     .container {
-      max-width: 1400px;
+      max-width: 1220px;
       margin: 0 auto;
     }
 
     .topbar {
       border: 2px solid var(--border);
       background: var(--surface);
-      margin-bottom: 18px;
+      margin-bottom: 26px;
     }
 
     .topbar-main {
@@ -107,13 +107,84 @@
       align-items: center;
       flex-wrap: wrap;
       gap: 10px;
-      padding: 8px 18px;
+      padding: 10px 18px;
       background: var(--surface-alt);
+    }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border: 1.5px solid var(--border-soft);
+      background: var(--surface);
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .step-pill:hover {
+      border-color: var(--border);
+    }
+
+    .step-pill.active {
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-fg);
+      border-color: var(--border);
+    }
+
+    .step-pill .step-count {
+      padding: 1px 6px;
+      border-radius: 2px;
+      font-size: 11px;
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+
+    .step-pill.active .step-count {
+      background: var(--red);
+      color: #FFFFFF;
+    }
+
+    .step-arrow {
+      color: var(--muted);
+      font-weight: 700;
+      user-select: none;
+    }
+
+    .status-strip {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 8px 14px;
+      margin-bottom: 18px;
+      border: 1.5px solid var(--border-soft);
+      background: var(--surface);
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .status-strip strong {
+      color: var(--ink);
     }
 
     .nav-links {
       display: flex;
-      gap: 12px;
+      gap: 10px;
       align-items: center;
     }
 
@@ -303,10 +374,93 @@
 
     th, td {
       text-align: left;
-      padding: 10px 12px;
+      padding: 13px 14px;
       border-bottom: 1px solid var(--border-soft);
       vertical-align: middle;
     }
+
+    /* Technical Loading Overlay */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 20, 19, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      padding: 20px;
+    }
+
+    .loading-overlay.visible {
+      display: flex;
+    }
+
+    .loading-card {
+      width: 100%;
+      max-width: 520px;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 24px 26px;
+    }
+
+    .loading-title {
+      font-family: var(--font-display);
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin: 0 0 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .loading-bar-track {
+      width: 100%;
+      height: 8px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      overflow: hidden;
+      margin: 14px 0;
+      position: relative;
+    }
+
+    .loading-bar-fill {
+      position: absolute;
+      top: 0;
+      left: -40%;
+      width: 40%;
+      height: 100%;
+      background: var(--red);
+      animation: agt-scan 1.3s ease-in-out infinite;
+    }
+
+    @keyframes agt-scan {
+      0% { left: -40%; }
+      100% { left: 100%; }
+    }
+
+    .loading-stage {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .loading-hint {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    details summary {
+      list-style: none;
+    }
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .toggle-plus { display: none; }
+    details:not([open]) .toggle-minus { display: none; }
 
     th {
       font-size: 11px;
@@ -430,17 +584,31 @@
         </div>
         <div class="topbar-right">
           <span class="badge badge-green">• {{ provider | upper }} • LOCAL</span>
+          <a href="/docs" class="btn btn-sm" target="_blank">[ API DOCS ]</a>
           <button type="button" id="theme-toggle-btn" class="btn btn-sm" onclick="toggleTheme()">[ MODO ESCURO ]</button>
         </div>
       </div>
       <div class="topbar-nav">
+        <nav class="stepper" aria-label="Etapas do fluxo operacional">
+          <a href="/ui/queue?step=upload" class="step-pill {% if active_step == 'upload' %}active{% endif %}">
+            <span>01. IMPORTAR PDFs</span>
+          </a>
+          <span class="step-arrow">→</span>
+          <a href="/ui/queue?step=review" class="step-pill {% if active_step == 'review' %}active{% endif %}">
+            <span>02. REVISAR EXCEÇÕES</span>
+            <span class="step-count">{{ pending_count | default(0) }}</span>
+          </a>
+          <span class="step-arrow">→</span>
+          <a href="/ui/queue?step=dispatch" class="step-pill {% if active_step == 'dispatch' %}active{% endif %}">
+            <span>03. ENVIAR AO ERP</span>
+            <span class="step-count">{{ ready_count | default(0) }}</span>
+          </a>
+        </nav>
         <div class="nav-links">
-          <a href="/ui/queue" class="nav-link">[ FILA HITL ]</a>
-          <a href="/docs" class="nav-link" target="_blank">[ API DOCS ]</a>
-        </div>
-        <div class="topbar-right">
-          <a href="/export/erp.csv" class="btn btn-sm">↓ EXPORTAR CSV</a>
-          <a href="/export/erp.xlsx" class="btn btn-sm">↓ EXPORTAR XLSX</a>
+          <a href="/ui/queue?step=history" class="step-pill {% if active_step == 'history' %}active{% endif %}">
+            <span>HISTÓRICO &amp; AUDITORIA</span>
+            <span class="step-count">{{ batches_count | default(0) }}</span>
+          </a>
         </div>
       </div>
     </header>
@@ -454,12 +622,59 @@
       <span>ZERO TOLERÂNCIA A FALSAS AUTO-APROVAÇÕES</span>
     </footer>
   </div>
+  <!-- Technical Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-title">
+        <span>PROCESSANDO TRIAGEM</span>
+        <span id="loading-timer" style="font-family: var(--font-mono); font-size: 14px; color: var(--red);">0.0s</span>
+      </div>
+      <div class="loading-bar-track">
+        <div class="loading-bar-fill"></div>
+      </div>
+      <div id="loading-stage" class="loading-stage">01/04 • EXTRAINDO TEXTO E TABELAS DO PDF...</div>
+      <div class="loading-hint">
+        Provedor ativo: <strong>{{ provider | upper }}</strong>. Modelos remotos gratuitos podem levar alguns segundos por documento.
+      </div>
+    </div>
+  </div>
+
   <script>
     const btn = document.getElementById("theme-toggle-btn");
     if (btn) {
       const curr = document.documentElement.getAttribute("data-theme") || "light";
       btn.textContent = curr === "dark" ? "[ MODO CLARO ]" : "[ MODO ESCURO ]";
     }
+
+    (function () {
+      const stages = [
+        "01/03 • ENVIANDO E EXTRAINDO TEXTO DO PDF (pdfplumber)...",
+        "02/03 • AGUARDANDO EXTRAÇÃO ESTRUTURADA ({{ provider | upper }})...",
+        "03/03 • FINALIZANDO NORMALIZAÇÃO, CRUZAMENTO E COMPLIANCE..."
+      ];
+      document.querySelectorAll("form[data-loading='true']").forEach(function (form) {
+        form.addEventListener("submit", function () {
+          const overlay = document.getElementById("loading-overlay");
+          const stageEl = document.getElementById("loading-stage");
+          const timerEl = document.getElementById("loading-timer");
+          if (!overlay) return;
+          overlay.classList.add("visible");
+          const startedAt = Date.now();
+          let stepIdx = 0;
+          if (stageEl) stageEl.textContent = stages[0];
+          setInterval(function () {
+            const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+            if (timerEl) timerEl.textContent = elapsed + "s";
+          }, 100);
+          setTimeout(function () {
+            if (stageEl) stageEl.textContent = stages[1];
+          }, 900);
+          setTimeout(function () {
+            if (stageEl) stageEl.textContent = stages[2];
+          }, 6500);
+        });
+      });
+    })();
   </script>
 </body>
 </html>

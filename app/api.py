@@ -148,6 +148,7 @@ def create_app(
 
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
     raw_texts: dict[str, str] = {}
+    pdf_blobs: dict[str, bytes] = {}
 
     api = FastAPI(
         title="Agentic Document Triage & ERP Reconciliation API",
@@ -162,6 +163,7 @@ def create_app(
     api.state.catalog = default_catalog
     api.state.extractor = active_extractor
     api.state.raw_texts = raw_texts
+    api.state.pdf_blobs = pdf_blobs
 
     def _run_upload_triage(
         pdf_filename: str,
@@ -206,6 +208,7 @@ def create_app(
         except RuntimeError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         raw_texts[result.doc_id] = raw_text
+        pdf_blobs[result.doc_id] = pdf_bytes
         return result
 
     # ------------------------------------------------------------------
@@ -273,6 +276,17 @@ def create_app(
     @api.get("/records", response_model=list[TriageResult])
     def list_records() -> list[TriageResult]:
         return store.list_all()
+
+    @api.get("/records/{doc_id}/pdf", include_in_schema=False)
+    def get_record_pdf(doc_id: str) -> Response:
+        blob = pdf_blobs.get(doc_id)
+        if blob is None:
+            raise HTTPException(status_code=404, detail="PDF preview not available for this record.")
+        return Response(
+            content=blob,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'inline; filename="{doc_id}.pdf"'},
+        )
 
     @api.get("/review-queue", response_model=list[TriageResult])
     def list_review_queue() -> list[TriageResult]:
@@ -377,7 +391,9 @@ def create_app(
     # ------------------------------------------------------------------
 
     def _build_queue_context(
-        tab: str = "pending",
+        step: str | None = None,
+        tab: str | None = None,
+        history_filter: str = "exported",
         flash_message: str = "",
         error_message: str = "",
     ) -> dict[str, Any]:
@@ -389,41 +405,89 @@ def create_app(
         all_records = store.list_all()
         batches = store.list_batches()
 
-        tab_map = {
-            "pending": pending_records,
-            "ready": ready_records,
-            "exported": exported_records,
-            "rejected": rejected_records,
-            "all": all_records,
-        }
-        active_tab = tab if tab in tab_map else "pending"
+        # Resolve active step (supporting legacy ?tab= query param for compatibility)
+        resolved_step = step
+        resolved_filter = history_filter
+        if not resolved_step and tab:
+            if tab == "pending":
+                resolved_step = "review"
+            elif tab == "ready":
+                resolved_step = "dispatch"
+            elif tab in ("exported", "rejected", "all"):
+                resolved_step = "history"
+                resolved_filter = tab
+
+        if resolved_step not in ("upload", "review", "dispatch", "history"):
+            if metrics.total_processed == 0:
+                resolved_step = "upload"
+            elif pending_records:
+                resolved_step = "review"
+            elif ready_records:
+                resolved_step = "dispatch"
+            else:
+                resolved_step = "history"
+
+        if resolved_filter not in ("batches", "exported", "rejected", "all"):
+            resolved_filter = "batches"
+
+        if resolved_step == "review":
+            shown_records = pending_records
+        elif resolved_step == "dispatch":
+            shown_records = ready_records
+        elif resolved_step == "history":
+            if resolved_filter == "rejected":
+                shown_records = rejected_records
+            elif resolved_filter == "all":
+                shown_records = all_records
+            else:
+                shown_records = exported_records
+        else:
+            shown_records = []
+
         ready_total_brl = round(
             sum(r.extracted.total_amount or 0.0 for r in ready_records),
             2,
         )
+        ready_items_count = sum(
+            max(1, len(r.extracted.line_items)) for r in ready_records
+        )
         return {
             "provider": active_extractor.provider_name,
             "metrics": metrics,
-            "records": tab_map[active_tab],
+            "records": shown_records,
+            "active_step": resolved_step,
+            "history_filter": resolved_filter,
             "pending_count": len(pending_records),
             "ready_count": len(ready_records),
+            "ready_items_count": ready_items_count,
             "exported_count": len(exported_records),
             "rejected_count": len(rejected_records),
             "all_count": len(all_records),
+            "batches_count": len(batches),
             "ready_total_brl": ready_total_brl,
             "batches": batches,
-            "active_tab": active_tab,
             "flash_message": flash_message,
             "error_message": error_message,
         }
 
     @api.get("/", response_class=HTMLResponse, include_in_schema=False)
     @api.get("/ui/queue", response_class=HTMLResponse, include_in_schema=False)
-    def ui_queue(request: Request, tab: str = "pending", msg: str = "") -> HTMLResponse:
+    def ui_queue(
+        request: Request,
+        step: str | None = None,
+        tab: str | None = None,
+        filter: str = "batches",
+        msg: str = "",
+    ) -> HTMLResponse:
         return templates.TemplateResponse(
             request=request,
             name="queue.html",
-            context=_build_queue_context(tab=tab, flash_message=msg),
+            context=_build_queue_context(
+                step=step,
+                tab=tab,
+                history_filter=filter,
+                flash_message=msg,
+            ),
         )
 
     @api.post("/ui/upload", response_class=HTMLResponse, include_in_schema=False)
@@ -475,7 +539,7 @@ def create_app(
                 request=request,
                 name="queue.html",
                 status_code=exc.status_code,
-                context=_build_queue_context(tab="pending", error_message=str(exc.detail)),
+                context=_build_queue_context(step="upload", error_message=str(exc.detail)),
             )
 
         if len(results) == 1 and results[0].decision == RoutingDecision.NEEDS_HUMAN_REVIEW:
@@ -484,13 +548,13 @@ def create_app(
         auto_n = sum(1 for r in results if r.decision == RoutingDecision.AUTO_APPROVED)
         hitl_n = sum(1 for r in results if r.decision == RoutingDecision.NEEDS_HUMAN_REVIEW)
         rej_n = sum(1 for r in results if r.decision == RoutingDecision.REJECTED)
-        target_tab = "ready" if auto_n > 0 and hitl_n == 0 else ("pending" if hitl_n > 0 else "all")
+        target_step = "review" if hitl_n > 0 else ("dispatch" if auto_n > 0 else "history")
         summary_msg = (
             f"{len(results)} PDF(s) processado(s): {auto_n} pronto(s) p/ ERP, "
             f"{hitl_n} pendente(s) HITL, {rej_n} rejeitado(s)"
         )
         return RedirectResponse(
-            url=f"/ui/queue?tab={target_tab}&msg={summary_msg}",
+            url=f"/ui/queue?step={target_step}&msg={summary_msg}",
             status_code=303,
         )
 
@@ -507,11 +571,11 @@ def create_app(
                 request=request,
                 name="queue.html",
                 status_code=422,
-                context=_build_queue_context(tab="ready", error_message=str(exc)),
+                context=_build_queue_context(step="dispatch", error_message=str(exc)),
             )
         return RedirectResponse(
             url=(
-                f"/ui/queue?tab=exported&msg=Lote+{batch.batch_id}+enviado+ao+ERP+"
+                f"/ui/queue?step=history&msg=Lote+{batch.batch_id}+enviado+ao+ERP+"
                 f"({batch.doc_count}+docs,+R$+{batch.total_amount_brl:.2f})"
             ),
             status_code=303,
@@ -525,14 +589,16 @@ def create_app(
 
         source_text = raw_texts.get(doc_id) or _format_fallback_text(record)
         items_sum = round(sum(item.subtotal for item in record.extracted.line_items), 2)
+        base_ctx = _build_queue_context(step="review")
         return templates.TemplateResponse(
             request=request,
             name="review.html",
             context={
-                "provider": active_extractor.provider_name,
+                **base_ctx,
                 "record": record,
                 "source_text": source_text,
                 "items_sum": items_sum,
+                "has_pdf_preview": doc_id in pdf_blobs,
                 "error_message": "",
             },
         )
@@ -598,21 +664,32 @@ def create_app(
         except Exception as exc:
             source_text = raw_texts.get(doc_id) or _format_fallback_text(record)
             items_sum = round(sum(item.subtotal for item in record.extracted.line_items), 2)
+            base_ctx = _build_queue_context(step="review")
             return templates.TemplateResponse(
                 request=request,
                 name="review.html",
                 status_code=422,
                 context={
-                    "provider": active_extractor.provider_name,
+                    **base_ctx,
                     "record": record,
                     "source_text": source_text,
                     "items_sum": items_sum,
+                    "has_pdf_preview": doc_id in pdf_blobs,
                     "error_message": str(exc),
                 },
             )
 
+        remaining_pending = store.list_review_queue()
+        if remaining_pending:
+            return RedirectResponse(
+                url=f"/ui/review/{remaining_pending[0].doc_id}",
+                status_code=303,
+            )
+
+        ready_now = store.list_ready_for_erp()
+        next_step = "dispatch" if ready_now else "history"
         return RedirectResponse(
-            url=f"/ui/queue?msg=Decisao+({action})+salva+para+{record.filename}",
+            url=f"/ui/queue?step={next_step}&msg=Revisao+concluida+({action})+para+{record.filename}",
             status_code=303,
         )
 
