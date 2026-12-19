@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+
+{% block title %}REVISÃO {{ record.filename }} // AGENTIC DOC TRIAGE{% endblock %}
+
+{% block content %}
+  <!-- Context Bar -->
+  <div class="panel" style="margin-bottom: 18px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 16px;">
+      <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+        <a href="/ui/queue" class="btn btn-sm">[ ← VOLTAR PARA A FILA ]</a>
+        <strong>ARQUIVO: {{ record.filename }}</strong>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <span style="font-size: 11px; color: var(--muted);">
+          ID: {{ record.doc_id }} • {{ record.retries_used }} retry • {{ record.provider_used }}
+        </span>
+        {% if record.erp_batch_id %}
+          <span class="badge badge-green">ENVIADO AO ERP • {{ record.erp_batch_id }}</span>
+        {% elif record.human_status == "pending" %}
+          <span class="badge badge-red">STATUS: AGUARDANDO REVISÃO</span>
+        {% elif record.human_status == "approved" or record.decision.value == "auto_approved" %}
+          <span class="badge badge-green">STATUS: PRONTO P/ ERP ({{ record.human_status }})</span>
+        {% else %}
+          <span class="badge badge-red">STATUS: REJEITADO</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if error_message %}
+    <div class="alert-box">
+      <div class="alert-box-title">[ BLOQUEIO DE RE-VALIDAÇÃO DETERMINÍSTICA ]</div>
+      <div>{{ error_message }}</div>
+    </div>
+  {% endif %}
+
+  <div class="split-grid">
+    <!-- Left Pane: Evidence -->
+    <section class="panel">
+      <div class="panel-header">
+        <span>01 EVIDÊNCIA // EXTRAÇÃO DE TEXTO DO PDF</span>
+      </div>
+      <div class="panel-body">
+        <div class="tabs">
+          <button type="button" id="tab-btn-text" class="tab active" onclick="showEvidenceTab('text')">[ TEXTO DO PDF ]</button>
+          <button type="button" id="tab-btn-trace" class="tab" onclick="showEvidenceTab('trace')">[ TRILHA DE AUDITORIA ({{ record.traces | length }}) ]</button>
+        </div>
+
+        <div id="evidence-text">
+          <pre style="margin: 0; padding: 14px; background: var(--surface-alt); border: 1px solid var(--border-soft); white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 12px; max-height: 620px; overflow-y: auto;">{{ source_text }}</pre>
+        </div>
+
+        <div id="evidence-trace" style="display: none;">
+          <table>
+            <thead>
+              <tr>
+                <th>ESTÁGIO</th>
+                <th>STATUS</th>
+                <th>LATÊNCIA</th>
+                <th>DETALHE</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for trace in record.traces %}
+              <tr>
+                <td><strong>{{ trace.node }}</strong></td>
+                <td>
+                  <span class="badge {% if trace.status == 'ok' %}badge-green{% elif trace.status == 'flagged' or trace.status == 'error' %}badge-red{% else %}badge-muted{% endif %}">
+                    {{ trace.status }}
+                  </span>
+                </td>
+                <td>{{ "%.2f"|format(trace.latency_ms) }} ms</td>
+                <td style="font-size: 11px;">{{ trace.detail }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Pane: Diagnostics & HITL Form -->
+    <section class="panel">
+      <div class="panel-header">
+        <span>02 DIAGNÓSTICO E DECISÃO HITL</span>
+      </div>
+      <div class="panel-body">
+        {% if record.issues %}
+          <div class="alert-box">
+            {% for issue in record.issues %}
+              <div style="margin-bottom: 6px;">
+                <div class="alert-box-title">[ ALERTA CRÍTICO: {{ issue.code }} ]</div>
+                <div style="font-size: 12px;">{{ issue.message }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="flash-box">
+            [ CONFORMIDADE OK ] {{ record.decision_reason }}
+          </div>
+        {% endif %}
+
+        <form action="/ui/review/{{ record.doc_id }}/decision" method="post">
+          <h3 style="font-family: var(--font-display); font-size: 20px; letter-spacing: 0.04em; margin: 0 0 8px;">
+            02.1 DADOS DO DOCUMENTO (FORNECEDOR &amp; CABEÇALHO)
+          </h3>
+          <div style="font-size: 11px; color: var(--muted); margin-bottom: 10px;">
+            FORNECEDOR: <strong>{{ record.extracted.vendor_name or "N/A" }}</strong> •
+            CNPJ: <strong>{{ record.extracted.vendor_cnpj or "N/A" }}</strong> •
+            EMISSÃO: <strong>{{ record.extracted.issue_date or "N/A" }}</strong>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px;">
+            <div>
+              <label for="corrected_invoice_number">Nº DA NOTA</label>
+              <input
+                id="corrected_invoice_number"
+                name="corrected_invoice_number"
+                type="text"
+                value="{{ record.extracted.invoice_number or '' }}"
+              />
+            </div>
+            <div>
+              <label for="corrected_total">VALOR TOTAL (R$)</label>
+              <input
+                id="corrected_total"
+                name="corrected_total"
+                type="text"
+                class="{% if record.issues | selectattr('field', 'equalto', 'total_amount') | list %}input-error{% endif %}"
+                value="{{ '%.2f'|format(record.extracted.total_amount) if record.extracted.total_amount is not none else '' }}"
+              />
+            </div>
+            <div>
+              <label for="corrected_cost_center">CENTRO DE CUSTO</label>
+              <input
+                id="corrected_cost_center"
+                name="corrected_cost_center"
+                type="text"
+                value="{{ record.extracted.cost_center or '' }}"
+              />
+            </div>
+          </div>
+
+          <h3 style="font-family: var(--font-display); font-size: 20px; letter-spacing: 0.04em; margin: 0 0 8px;">
+            02.2 CONCILIAÇÃO DE ITENS &amp; SKU ERP
+          </h3>
+          {% if record.extracted.line_items %}
+          <table style="margin-bottom: 8px;">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>DESCRIÇÃO</th>
+                <th>QTD</th>
+                <th>P. UNIT</th>
+                <th>SUBTOTAL</th>
+                <th>SKU ERP (EDITÁVEL)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in record.extracted.line_items %}
+              <tr>
+                <td>{{ "%02d"|format(loop.index) }}</td>
+                <td>{{ item.description }}</td>
+                <td>
+                  {{ item.quantity }}
+                  {% if item.box_quantity %}
+                    <div style="font-size: 10px; color: var(--muted);">{{ item.box_quantity }} cx</div>
+                  {% endif %}
+                </td>
+                <td>R$ {{ "%.2f"|format(item.unit_price) }}</td>
+                <td>R$ {{ "%.2f"|format(item.subtotal) }}</td>
+                <td>
+                  <input
+                    type="text"
+                    name="sku_{{ loop.index0 }}"
+                    class="{% if item.matched_catalog_sku is none %}input-error{% endif %}"
+                    value="{{ item.matched_catalog_sku or item.sku or '' }}"
+                  />
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+            <div style="padding: 10px; border: 1px dashed var(--border-soft); color: var(--muted); margin-bottom: 10px;">
+              Nenhum item de linha extraído.
+            </div>
+          {% endif %}
+          <div style="font-size: 11px; color: var(--muted); margin-bottom: 16px;">
+            Soma dos Itens: <strong>R$ {{ "%.2f"|format(items_sum) }}</strong> |
+            Total da Nota: <strong>R$ {{ "%.2f"|format(record.extracted.total_amount) if record.extracted.total_amount is not none else "0.00" }}</strong>
+          </div>
+
+          <h3 style="font-family: var(--font-display); font-size: 20px; letter-spacing: 0.04em; margin: 0 0 8px;">
+            02.3 RESOLUÇÃO &amp; AUDITORIA
+          </h3>
+          <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-bottom: 16px;">
+            <div>
+              <label for="reviewer">REVISOR</label>
+              <input
+                id="reviewer"
+                name="reviewer"
+                type="text"
+                required
+                minlength="2"
+                placeholder="REVISOR_HITL_01"
+                value="{{ record.human_reviewer or '' }}"
+              />
+            </div>
+            <div>
+              <label for="notes">JUSTIFICATIVA / NOTAS (mín. 5 caracteres p/ override)</label>
+              <textarea
+                id="notes"
+                name="notes"
+                rows="3"
+                placeholder="Informe justificativa técnica ou aprovação de alçada..."
+              >{{ record.human_notes or '' }}</textarea>
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+            <button type="submit" name="action" value="reject" class="btn btn-danger">
+              REJEITAR DOCUMENTO
+            </button>
+            <button type="submit" name="action" value="approve" class="btn btn-primary">
+              APROVAR E RE-VALIDAR →
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function showEvidenceTab(tab) {
+      document.getElementById("evidence-text").style.display = tab === "text" ? "block" : "none";
+      document.getElementById("evidence-trace").style.display = tab === "trace" ? "block" : "none";
+      document.getElementById("tab-btn-text").classList.toggle("active", tab === "text");
+      document.getElementById("tab-btn-trace").classList.toggle("active", tab === "trace");
+    }
+  </script>
+{% endblock %}

@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+
+{% block title %}FILA HITL & LOTES ERP // AGENTIC DOC TRIAGE{% endblock %}
+
+{% block content %}
+  {% if flash_message %}
+    <div class="flash-box">[ OK ] {{ flash_message }}</div>
+  {% endif %}
+  {% if error_message %}
+    <div class="alert-box">
+      <div class="alert-box-title">[ ERRO DE OPERAÇÃO ]</div>
+      <div>{{ error_message }}</div>
+    </div>
+  {% endif %}
+
+  <!-- KPI Row -->
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">01. PROCESSADOS</div>
+      <div class="kpi-value">{{ metrics.total_processed }}</div>
+      <div class="kpi-sub">TOTAL NO BANCO ({{ exported_count }} ENVIADOS)</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">02. PRONTOS P/ ERP</div>
+      <div class="kpi-value">{{ ready_count }}</div>
+      <div class="kpi-sub">AGUARDANDO ENVIO (R$ {{ "%.2f"|format(ready_total_brl) }})</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">03. FILA HITL</div>
+      <div class="kpi-value">{{ metrics.pending_review }} PENDENTES</div>
+      <div class="kpi-sub">AGUARDANDO REVISÃO</div>
+    </div>
+    <div class="kpi-card {% if metrics.rejected > 0 %}kpi-card-danger{% endif %}">
+      <div class="kpi-label">04. BLOQUEADOS</div>
+      <div class="kpi-value">{{ metrics.rejected }}</div>
+      <div class="kpi-sub">({{ metrics.duplicates_blocked }} DUPLICATA{% if metrics.duplicates_blocked != 1 %}S{% endif %})</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">05. LATÊNCIA / CUSTO</div>
+      <div class="kpi-value">{{ "%.0f"|format(metrics.avg_latency_ms) }}ms • ${{ "%.3f"|format(metrics.total_cost_usd) }}</div>
+      <div class="kpi-sub">AUTO-APROV: {{ "%.0f"|format(metrics.auto_approve_rate * 100) }}% // {{ provider | upper }}</div>
+    </div>
+  </section>
+
+  <!-- Upload Panel (Supports Multiple PDFs) -->
+  <section class="panel">
+    <div class="panel-header">
+      <span>02 UPLOAD DE DOCUMENTOS (INDIVIDUAL OU EM LOTE)</span>
+    </div>
+    <div class="panel-body">
+      <form action="/ui/upload" method="post" enctype="multipart/form-data">
+        <div style="border: 1.5px dashed var(--border-soft); padding: 16px; background: var(--surface-alt); margin-bottom: 14px;">
+          <label for="files" style="color: var(--ink); font-size: 13px; margin-bottom: 6px;">
+            ENVIAR UMA OU MAIS NOTAS FISCAIS / PEDIDOS EM PDF
+          </label>
+          <input id="files" name="files" type="file" accept=".pdf,application/pdf" multiple required />
+          <div style="font-size: 11px; color: var(--muted); margin-top: 6px;">
+            Selecione 1 ou múltiplos PDFs • Limite: 10MB por arquivo • Fallback automático para planilhas de referência do servidor
+          </div>
+        </div>
+
+        <details style="margin-bottom: 14px;">
+          <summary style="cursor: pointer; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 10px; border: 1px solid var(--border-soft); display: inline-block;">
+            + PLANILHAS DE REFERÊNCIA E DICAS DE COLUNA
+          </summary>
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; padding: 12px; border: 1px solid var(--border-soft);">
+            <div>
+              <label for="vendors_file">Fornecedores (CSV/XLSX opcional)</label>
+              <input id="vendors_file" name="vendors_file" type="file" accept=".csv,.xlsx" />
+            </div>
+            <div>
+              <label for="catalog_file">Catálogo SKUs (CSV/XLSX opcional)</label>
+              <input id="catalog_file" name="catalog_file" type="file" accept=".csv,.xlsx" />
+            </div>
+            <div>
+              <label for="qty_column_hint">Dica Coluna Qtd (ex.: Qtd. Cx)</label>
+              <input id="qty_column_hint" name="qty_column_hint" type="text" placeholder="Qtd. Cx" />
+            </div>
+            <div>
+              <label for="pack_size_column_hint">Dica Embalagem (ex.: Un/Cx)</label>
+              <input id="pack_size_column_hint" name="pack_size_column_hint" type="text" placeholder="Un/Cx ou Itens/Cx" />
+            </div>
+            <div>
+              <label for="qty_unit_hint">Unidade da Coluna Qtd</label>
+              <select id="qty_unit_hint" name="qty_unit_hint">
+                <option value="">Automático</option>
+                <option value="unit">Unidades (UN)</option>
+                <option value="box">Caixas (CX)</option>
+              </select>
+            </div>
+          </div>
+        </details>
+
+        <div style="display: flex; justify-content: flex-end;">
+          <button type="submit" class="btn btn-primary">PROCESSAR PDF(S) →</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Documents & HITL Queue Panel -->
+  <section class="panel">
+    <div class="panel-header">
+      <span>03 DOCUMENTOS &amp; FILA DE REVISÃO</span>
+    </div>
+    <div class="panel-body">
+      <div class="tabs" style="flex-wrap: wrap;">
+        <a href="/ui/queue?tab=pending" class="tab {% if active_tab == 'pending' %}active{% endif %}">
+          PENDENTES HITL ({{ pending_count }})
+        </a>
+        <a href="/ui/queue?tab=ready" class="tab {% if active_tab == 'ready' %}active{% endif %}">
+          PRONTOS P/ ERP ({{ ready_count }})
+        </a>
+        <a href="/ui/queue?tab=exported" class="tab {% if active_tab == 'exported' %}active{% endif %}">
+          ENVIADOS AO ERP ({{ exported_count }})
+        </a>
+        <a href="/ui/queue?tab=rejected" class="tab {% if active_tab == 'rejected' %}active{% endif %}">
+          REJEITADOS ({{ rejected_count }})
+        </a>
+        <a href="/ui/queue?tab=all" class="tab {% if active_tab == 'all' %}active{% endif %}">
+          TODOS ({{ all_count }})
+        </a>
+      </div>
+
+      {% if active_tab == 'ready' and ready_count > 0 %}
+      <form
+        action="/ui/batches/dispatch"
+        method="post"
+        style="display: grid; grid-template-columns: 1.2fr 1.5fr auto; gap: 12px; align-items: end; padding: 12px 14px; margin-bottom: 14px; border: 1.5px solid var(--green); background: var(--green-bg);"
+      >
+        <div>
+          <label for="dispatched_by" style="color: var(--green);">RESPONSÁVEL PELO ENVIO AO ERP</label>
+          <input id="dispatched_by" name="dispatched_by" type="text" required minlength="2" placeholder="Ex.: Joao Pedro" />
+        </div>
+        <div>
+          <label for="batch_notes" style="color: var(--green);">OBSERVAÇÃO DO LOTE (OPCIONAL)</label>
+          <input id="batch_notes" name="notes" type="text" placeholder="Ex.: Fechamento semanal contas a pagar" />
+        </div>
+        <div>
+          <button type="submit" class="btn btn-primary">
+            FECHAR E ENVIAR LOTE ({{ ready_count }} DOCS) →
+          </button>
+        </div>
+      </form>
+      {% endif %}
+
+      {% if records %}
+      <table>
+        <thead>
+          <tr>
+            <th>DOCUMENTO</th>
+            <th>FORNECEDOR &amp; CNPJ</th>
+            <th>Nº NOTA / VALOR</th>
+            <th>STATUS &amp; ALERTAS DETERMINÍSTICOS</th>
+            <th style="text-align: right;">AÇÃO</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for rec in records %}
+          <tr>
+            <td>
+              <strong>{{ rec.filename }}</strong>
+              <div style="font-size: 11px; color: var(--muted);">{{ rec.doc_id }}</div>
+            </td>
+            <td>
+              {{ rec.extracted.vendor_name or "—" }}
+              <div style="font-size: 11px; color: var(--muted);">{{ rec.extracted.vendor_cnpj or "CNPJ ausente" }}</div>
+            </td>
+            <td>
+              <strong>{{ rec.extracted.invoice_number or "—" }}</strong>
+              •
+              {% if rec.extracted.total_amount is not none %}
+                R$ {{ "%.2f"|format(rec.extracted.total_amount) }}
+              {% else %}
+                R$ —
+              {% endif %}
+            </td>
+            <td>
+              {% if rec.erp_batch_id %}
+                <span class="badge badge-green">ENVIADO • {{ rec.erp_batch_id }}</span>
+              {% elif rec.decision.value == "auto_approved" %}
+                <span class="badge badge-green">PRONTO P/ ERP (AUTO)</span>
+              {% elif rec.human_status == "approved" %}
+                <span class="badge badge-green">PRONTO P/ ERP (HUMANO)</span>
+              {% endif %}
+              {% if rec.issues and not rec.erp_batch_id and rec.human_status != "approved" %}
+                {% for issue in rec.issues %}
+                  <span class="badge badge-red">{{ issue.code }}</span>
+                {% endfor %}
+              {% endif %}
+              {% if rec.retries_used > 0 %}
+                <span class="badge badge-muted">{{ rec.retries_used }} retry</span>
+              {% endif %}
+            </td>
+            <td style="text-align: right;">
+              <a href="/ui/review/{{ rec.doc_id }}" class="btn btn-sm">
+                {% if rec.human_status == "pending" %}REVISAR →{% else %}VER →{% endif %}
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <div style="padding: 24px; text-align: center; color: var(--muted); border: 1px dashed var(--border-soft);">
+          Nenhum documento nesta aba.
+        </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- Dispatched ERP Batch History -->
+  <section class="panel">
+    <div class="panel-header">
+      <span>04 HISTÓRICO DE LOTES ENVIADOS AO ERP ({{ batches | length }})</span>
+    </div>
+    <div class="panel-body">
+      {% if batches %}
+      <table>
+        <thead>
+          <tr>
+            <th>LOTE</th>
+            <th>DATA / HORA (UTC)</th>
+            <th>RESPONSÁVEL</th>
+            <th>DOCS</th>
+            <th>VALOR TOTAL</th>
+            <th>STATUS</th>
+            <th style="text-align: right;">EXPORTAÇÃO IMUTÁVEL</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for batch in batches %}
+          <tr>
+            <td>
+              <strong>{{ batch.batch_id }}</strong>
+              {% if batch.notes %}
+                <div style="font-size: 11px; color: var(--muted);">{{ batch.notes }}</div>
+              {% endif %}
+            </td>
+            <td style="font-size: 12px;">{{ batch.dispatched_at[:19].replace("T", " ") }}</td>
+            <td>{{ batch.dispatched_by }}</td>
+            <td><strong>{{ batch.doc_count }}</strong></td>
+            <td><strong>R$ {{ "%.2f"|format(batch.total_amount_brl) }}</strong></td>
+            <td><span class="badge badge-green">ENVIADO</span></td>
+            <td style="text-align: right;">
+              <a href="/batches/{{ batch.batch_id }}/erp.csv" class="btn btn-sm">↓ CSV</a>
+              <a href="/batches/{{ batch.batch_id }}/erp.xlsx" class="btn btn-sm">↓ XLSX</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <div style="padding: 20px; text-align: center; color: var(--muted); border: 1px dashed var(--border-soft);">
+          Nenhum lote enviado ao ERP ainda. Acesse a aba <strong>PRONTOS P/ ERP</strong> para fechar e enviar o primeiro lote.
+        </div>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}
