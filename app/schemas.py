@@ -7,7 +7,7 @@ from enum import Enum
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 def utc_now_iso() -> str:
@@ -84,6 +84,26 @@ class ExtractedInvoice(BaseModel):
     prompt_tokens: int = Field(default=0, ge=0)
     completion_tokens: int = Field(default=0, ge=0)
     estimated_cost_usd: float = Field(default=0.0, ge=0.0)
+
+    @field_validator("document_type", mode="before")
+    @classmethod
+    def _default_document_type(cls, v: object) -> object:
+        return "NF-e" if v is None or (isinstance(v, str) and not v.strip()) else v
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _default_currency(cls, v: object) -> object:
+        return "BRL" if v is None or (isinstance(v, str) and not v.strip()) else v
+
+    @field_validator("extractor_notes", mode="before")
+    @classmethod
+    def _default_extractor_notes(cls, v: object) -> object:
+        return "" if v is None else v
+
+    @field_validator("line_items", mode="before")
+    @classmethod
+    def _default_line_items(cls, v: object) -> object:
+        return [] if v is None else v
 
 
 class ReferenceVendor(BaseModel):
