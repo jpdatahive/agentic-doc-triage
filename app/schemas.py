@@ -148,6 +148,8 @@ class TriageResult(BaseModel):
     )
     human_reviewer: str | None = None
     human_notes: str | None = None
+    erp_batch_id: str | None = None
+    exported_at: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
 
 
@@ -161,6 +163,26 @@ class HumanReviewPayload(BaseModel):
     corrected_cost_center: str | None = None
     corrected_invoice_number: str | None = None
     corrected_item_skus: dict[int, str] | None = None
+
+
+class BatchDispatchPayload(BaseModel):
+    """Payload to close and dispatch all ready-for-ERP records into a batch."""
+
+    dispatched_by: str = Field(min_length=2)
+    notes: str = ""
+
+
+class ERPBatch(BaseModel):
+    """Immutable audit record of a dispatched ERP export batch."""
+
+    batch_id: str = Field(min_length=1)
+    dispatched_by: str = Field(min_length=2)
+    dispatched_at: str = Field(default_factory=utc_now_iso)
+    notes: str = ""
+    doc_ids: list[str] = Field(default_factory=list)
+    doc_count: int = Field(default=0, ge=0)
+    total_amount_brl: float = Field(default=0.0, ge=0.0)
+    status: Literal["dispatched"] = "dispatched"
 
 
 class MetricsSummary(BaseModel):
