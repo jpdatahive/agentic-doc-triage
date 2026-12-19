@@ -1,72 +1,138 @@
 # Agentic Document Triage & ERP Reconciliation Pipeline
 
+[![CI](https://github.com/jpdatahive/agentic-doc-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/jpdatahive/agentic-doc-triage/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 > *"LLMs are great at extracting messy, unstructured PDFs, but terrible as the final authority for data reconciliation and financial compliance. Reliable AI architecture draws a hard boundary between where the LLM ends and where deterministic code begins."*
 
-A production-oriented document triage, cross-referencing, and fiscal/contractual validation pipeline for ERP ingestion.
+A production-oriented document triage, deterministic cross-referencing, HITL review, and ERP batch-dispatch pipeline built with **Python 3.12+ (`uv`)**, **FastAPI**, **Jinja2/HTMX**, and **SQLite**.
 
-### Why This Project Exists
+---
 
-In real backoffice operations, analysts frequently receive supplier PDFs (invoices, purchase orders, packing lists) with inconsistent layouts and column names, and need to cross-reference them against internal spreadsheets (vendor master data, SKU catalogs, contract ceilings) to produce a standardized ERP-ready spreadsheet.
+## Why This Project Exists
 
-Running this 1-by-1 in corporate ChatGPT/Copilot works to validate the workflow, but breaks down at scale: manual uploads, silent cross-referencing hallucinations, duplicate invoices, and zero auditability. This project **productizes that workflow** in Python/FastAPI:
-- **The LLM only extracts** unstructured PDF content (optionally guided by per-vendor analyst hints such as `qty_column_hint`).
-- **Deterministic Python handles normalization, cross-referencing (CSV/XLSX lookups), duplicate detection, and compliance validation** — never inside the LLM prompt.
-- **Bounded self-correction** retries strictly on real extraction discrepancies (e.g., line-item vs. total arithmetic mismatch).
-- **A lightweight HITL Web UI** lets analysts review and fix only the flagged exceptions before exporting a standardized **ERP-ready CSV/XLSX**.
+In real B2B back-office operations, analysts receive supplier PDFs (invoices, purchase orders, packing lists, service orders) with inconsistent layouts, packaging units (boxes vs. units vs. items-per-box), and column names, and must reconcile them against internal spreadsheets (vendor master data, SKU catalogs, contract ceilings) before importing them into an ERP.
 
-> **Status:** Repository initialized — MVP v1.0 under active development.
+Running this 1-by-1 in ChatGPT/Copilot proves value quickly, but breaks down at scale: manual uploads, silent cross-referencing hallucinations, duplicate invoices, and zero auditability. This project **productizes that workflow**:
+- **The LLM only extracts** unstructured PDF content (optionally guided by per-vendor `MappingHints`).
+- **100% deterministic Python** handles normalization (dates, CNPJs, box↔unit packaging math), CSV/XLSX cross-referencing, Modulo-11 CNPJ validation, arithmetic guardrails, contract ceilings, and duplicate detection.
+- **Bounded self-correction (`max_retries = 1`)** triggers strictly on recoverable extraction/arithmetic discrepancies — never fabricating amounts.
+- **HITL Web Review UI (Light & Dark Mode)** lets analysts upload multiple PDFs at once, inspect source text side-by-side with deterministic red alerts, fix fields or submit justified overrides, and **dispatch closed ERP batches** (`BATCH-YYYYMMDD-NNN`) with immutable CSV/XLSX downloads.
+
+---
+
+## Quickstart (Zero API Key Required)
+
+Run the full batch pipeline and launch the HITL Web UI in **2 commands**:
+
+```bash
+# 1. Install dependencies and run the batch CLI over all 12 sample PDFs
+uv sync && uv run python -m app.cli --provider offline --qty-col "Qtd. Cx"
+
+# 2. Launch the FastAPI REST API + HITL Web UI
+uv run uvicorn app.api:app --reload
+```
+
+Open:
+- **HITL Queue & ERP Batch UI:** http://127.0.0.1:8000/ui/queue
+- **Interactive OpenAPI Docs:** http://127.0.0.1:8000/docs
+
+### Switching to a Real LLM (Ollama Local, Gemini Free Tier, Groq, OpenRouter)
+
+Copy `.env.example` to `.env` and uncomment your provider — zero code changes required:
+
+```bash
+cp .env.example .env
+# Default in .env.example points to local Ollama (qwen2.5:7b)
+uv run python -m app.cli --provider llm
+```
+
+### Docker
+
+```bash
+docker compose up --build
+```
+
+---
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A["Inputs<br/>PDF(s) + Optional Reference Sheet (CSV/XLSX)<br/>+ Optional Mapping Hints"] --> B["1. ingest<br/>PDF Extraction (pdfplumber / pypdf)"]
-    B --> C["2. extract<br/>OpenAI-Compatible LLM (Ollama/Gemini/Groq)<br/>or Offline Fixture Extractor"]
-    C --> D["3. normalize<br/>100% Deterministic<br/>(Dates, CNPJ, Strings)"]
-    D --> E["4. reconcile & validate<br/>100% Deterministic<br/>(CSV/XLSX Cross-Ref, CNPJ Mod-11,<br/>Arithmetic, Contract Ceiling, Duplicates)"]
-    E -->|"Extraction/Arithmetic Discrepancy<br/>and retries < max_retries"| F["5. self_correct<br/>Targeted LLM Re-inspection<br/>of Source PDF"]
+    A["Inputs<br/>PDF(s) + Reference Sheets (CSV/XLSX)<br/>+ Optional MappingHints"] --> B["1. ingest<br/>pdfplumber + sha256"]
+    B --> C["2. extract<br/>OpenAI-Compatible LLM (Ollama/Gemini/Groq)<br/>or Offline/Cassette Extractor"]
+    C --> D["3. normalize<br/>100% Deterministic<br/>(Dates, CNPJ, Cost Center, Box/Unit Math)"]
+    D --> E["4. reconcile & validate<br/>100% Deterministic<br/>(Vendors + SKUs, CNPJ Mod-11,<br/>Arithmetic, Ceiling, Duplicates)"]
+    E -->|"Recoverable Discrepancy<br/>and retries < max_retries (1)"| F["5. self_correct<br/>Targeted LLM Re-inspection<br/>of Source PDF"]
     F --> D
-    E -->|"Clean, Reconciled<br/>& Zero Retries"| G["AUTO_APPROVED<br/>Eligible for ERP CSV/XLSX"]
-    E -->|"Missing Reference Match,<br/>Over Ceiling or Unresolved Issue"| H["NEEDS_HUMAN_REVIEW<br/>SQLite HITL Queue"]
-    E -->|"INVALID_CNPJ or<br/>DUPLICATE_DOCUMENT"| I["REJECTED<br/>Automatic Block"]
-    G --> J["6. persist<br/>SQLite Audit Trail & Batch Summary"]
-    H --> J
-    I --> J
-    H -->|"Analyst Review<br/>(FastAPI + HTMX UI)"| K["Corrected & Approved / Rejected<br/>with Reviewer Audit Trail"]
+    E -->|"Clean & Reconciled"| G["AUTO_APPROVED<br/>Ready for ERP Batch"]
+    E -->|"Over Ceiling, Unknown Vendor/SKU<br/>or Unresolved Issue"| H["NEEDS_HUMAN_REVIEW<br/>SQLite HITL Queue"]
+    E -->|"INVALID_CNPJ or<br/>DUPLICATE_DOCUMENT"| I["REJECTED<br/>Hard Compliance Block"]
+    H -->|"Analyst Review + Re-validation<br/>(FastAPI + HTMX UI)"| K["HUMAN_APPROVED / REJECTED<br/>with Reviewer Audit Trail"]
     K --> G
+    G --> L["ERP Batch Dispatch<br/>Immutable CSV/XLSX (1 row/item)<br/>+ Batch History"]
 ```
 
-## Core Capabilities (v1.0 Scope)
+---
 
-- **Real PDF Ingestion & Analyst Mapping Hints:** Extracts text/tables from real PDFs (`pdfplumber` / `pypdf`) and accepts optional analyst context (e.g., `"quantity column is 'Qtd. Cx'"`) to handle vendor-specific layouts cleanly.
-- **100% Deterministic Reconciliation & Validation Engine:** Cross-references extracted records against external CSV/XLSX reference sheets (vendor master data, SKUs, contracts) in pure Python — never delegating joins to the LLM. Enforces modulo-11 CNPJ check digits, line-item vs. total arithmetic, non-positive amount guardrails, contract auto-approve ceilings, and **idempotency / duplicate document detection** (`(cnpj, document_number)` and file hash).
-- **Deterministic Normalization + Targeted Self-Correction:** Trivial formatting (`DD/MM/YYYY` → `YYYY-MM-DD`, CNPJ punctuation stripping) runs deterministically before validation. Bounded LLM self-correction (`max_retries <= 2`) triggers strictly on real extraction discrepancies (e.g., line-item sum does not match invoice total) by re-inspecting the source PDF with targeted feedback — never fabricating amounts.
-- **Evidence-Based HITL Routing & Lightweight Web Review UI:** Auto-approval relies strictly on deterministic compliance signals (never trusting self-reported LLM confidence scores). Flagged exceptions enter a SQLite HITL queue served via a lightweight **FastAPI + Jinja2/HTMX Review UI**, where analysts inspect the source text, red validation alerts, edit fields, and approve or reject with a full audit trail.
-- **Batch Processing, Audit Trail & ERP Export (CSV/XLSX):** Persists step-by-step execution traces (`StepTrace`), exports eligible records to standardized **CSV or XLSX** templates (**1 row per line item**) for ERP ingestion, and outputs a batch operational summary (auto-approve rate, HITL count, duplicates blocked, LLM token cost, and latency).
-- **Provider-Agnostic LLM Extraction (No LangChain):** Lightweight OpenAI-compatible client (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`) supporting **local Ollama** by default and zero-code switching to **Google Gemini (free tier), Groq, or OpenRouter** via `.env`.
-- **Two-Tier Evaluation Strategy:**
-  - **CI Regression Gate (PR/Push, zero-cost):** Tests deterministic reconciliation, validation, routing policy, and recorded LLM output cassettes (including real failure modes) enforcing `false_auto_approve_rate == 0.0%`.
-  - **Live LLM Eval Suite (on-demand / release):** Runs the golden PDF dataset against real LLM models (e.g., `gpt-4o-mini`), generating a reproducible benchmark report (field accuracy, routing accuracy, p95 latency, and cost per 1,000 documents).
+## Two-Tier Evaluation Results
+
+### Level 1 — CI Regression Gate (`evals/run_ci_evals.py`, Zero-Cost)
+
+Runs on every push/PR in GitHub Actions against `evals/golden_dataset.json` (16 cases: 12 structured PDFs, 2 messy unstructured PDFs via recorded LLM cassettes, 1 multi-attempt `self_correct` recovery cassette, and 1 LLM line-item arithmetic hallucination cassette):
+
+| Metric | Target Gate | Measured Result | Status |
+|---|---:|---:|:---:|
+| **Golden Cases Evaluated** | >= 10 | **16** | PASS |
+| **False Auto-Approve Rate** | **0.0%** (hard gate) | **0.0%** (0 false positives) | PASS |
+| **Routing Accuracy** | >= 95.0% | **100.0%** (16/16) | PASS |
+| **Expected Issue Recall** | 100.0% | **100.0%** (16/16) | PASS |
+
+```bash
+uv run pytest -v && uv run python evals/run_ci_evals.py
+```
+
+### Level 2 — Live LLM Eval Suite (`evals/run_live_evals.py`, On-Demand)
+
+Benchmarks real PDFs (including the 4 unstructured/messy PDFs in `data/messy_pdfs/` with multiple CNPJs/dates, prose billing letters, borderless swapped columns, and competing footer totals) against your live LLM provider and optionally compares head-to-head against the regex baseline:
+
+```bash
+# Compare raw OfflineExtractor vs. configured LLM (.env)
+uv run python evals/run_live_evals.py --compare-offline
+```
+
+---
+
+## Architectural Trade-offs & ADRs
+
+- **ADR-01 — Lean OpenAI-compatible SDK over LangChain / `litellm`:** A single structured extraction + up to 1 targeted retry does not justify heavy orchestration frameworks. Using the `openai` SDK with `LLM_BASE_URL` keeps dependencies minimal, avoids Python 3.14 transitive conflicts, enables defensive JSON fence stripping for smaller local models, and supports Ollama, Gemini, Groq, and OpenRouter via `.env`.
+- **ADR-02 — 100% Deterministic Cross-Referencing & Packaging Math:** Delegating spreadsheet joins or box-to-unit conversions to an LLM prompt causes silent accounting errors. The LLM strictly extracts raw fields; Python owns normalization, joins, arithmetic, and compliance.
+- **ADR-03 — Evidence-Based Routing (Zero Self-Reported LLM Confidence):** LLMs are poorly calibrated on their own confidence. Auto-approval requires passing 100% of deterministic checks — never a confidence float emitted by the model.
+- **ADR-04 — Closed ERP Batches (`erp_batches`) in SQLite + Jinja2/HTMX:** Prevents re-exporting previously imported invoices into the ERP while delivering an auditable operational UI with zero frontend build toolchain.
+
+---
 
 ## Tech Stack
 
 - **Language & Packaging:** Python 3.12+, `uv` (`pyproject.toml` + `uv.lock`)
-- **PDF & Spreadsheets:** `pdfplumber` / `pypdf`, `openpyxl` (CSV/XLSX reference sheets & ERP exports)
+- **PDF & Spreadsheets:** `pdfplumber`, `openpyxl`, `fpdf2` (synthetic fixture generator)
 - **Schemas & Validation:** Pydantic v2
-- **API & HITL Web UI:** FastAPI + Uvicorn + Jinja2 / HTMX
+- **API & HITL Web UI:** FastAPI + Uvicorn + Jinja2 / HTMX (Light & Dark mode)
 - **Storage:** SQLite (`sqlite3`)
-- **Testing & CI:** Pytest, HTTPX / FastAPI `TestClient`, Docker, GitHub Actions
+- **Testing & CI:** Pytest (72 tests), FastAPI `TestClient`, Docker, GitHub Actions
+
+---
 
 ## Roadmap
 
-### v1.0 — Realistic Production MVP
-- [x] **Milestone 1 (Setup):** Repository initialization, dependencies, environment template, and license
-- [ ] **Milestone 1 (Contracts & Fixtures):** Pydantic schemas (`app/schemas.py`), realistic synthetic PDFs, and sample CSV/XLSX reference sheets (`data/`)
-- [ ] **Milestone 2:** Deterministic normalization, cross-referencing, duplicate detection, and compliance validation engine (`app/validator.py`, `app/reconciler.py`) + unit tests
-- [ ] **Milestone 3:** PDF ingestion (`app/pdf_loader.py`), pluggable extractors with mapping hints (`app/extractor.py`), and bounded `self_correct` workflow (`app/workflow.py`) + tests
-- [ ] **Milestone 4:** SQLite audit store, HITL queue, ERP CSV/XLSX export (`app/store.py`, `app/exporter.py`), and batch CLI (`app/cli.py`) with operational summary
-- [ ] **Milestone 5:** FastAPI REST API + lightweight HITL Web Review UI (`app/api.py`, `templates/`), Docker, and integration tests
-- [ ] **Milestone 6:** Two-tier evals (CI cassette regression gate enforcing `0.0%` false auto-approve + on-demand live LLM benchmark report in `evals/`) and GitHub Actions CI
+### v1.0 — Production MVP (Completed)
+- [x] **Milestone 1:** Repository setup (`uv`), Pydantic v2 contracts (`app/schemas.py`), 12-vendor CSV, 36-SKU XLSX catalog, and synthetic PDF generator (`data/sample_pdfs/` + `data/messy_pdfs/`)
+- [x] **Milestone 2:** Deterministic normalization (dates, CNPJs, box↔unit math), CSV/XLSX reconciler, and Modulo-11 / arithmetic / contractual validation engine + unit tests
+- [x] **Milestone 3:** Real PDF ingestion (`pdfplumber` + SHA-256), pluggable `OfflineExtractor` (with cassettes) & `LLMExtractor`, bounded `self_correct` workflow, and HITL re-validation + tests
+- [x] **Milestone 4:** SQLite audit store, idempotency duplicate blocking, 1-row-per-item ERP CSV/XLSX exporter, and batch CLI with operational summary
+- [x] **Milestone 5 & 5.5:** FastAPI REST API, HITL Web Review UI (split-screen + Light/Dark theme), multi-PDF upload, closed ERP batch dispatch lifecycle with history, Docker, and integration tests
+- [x] **Milestone 6:** Two-tier evaluation harness (16-case zero-cost CI Regression Gate enforcing `0.0%` false auto-approve + Live LLM Eval Suite), GitHub Actions CI, and final documentation
 
 ### v1.1 — Optional Backlog
 - [ ] OCR / multimodal vision fallback for scanned image-only PDFs
