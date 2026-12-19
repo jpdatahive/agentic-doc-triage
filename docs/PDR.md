@@ -95,8 +95,10 @@ flowchart LR
     G --> J["6. persist<br/>SQLite Audit Trail & Batch Summary"]
     H --> J
     I --> J
-    H -->|"Analyst Review + Re-validation<br/>(FastAPI + HTMX UI)"| K["Approved (with Override Notes if needed)<br/>or Rejected"]
-    K --> G
+    H -->|"Analyst Review + Re-validation<br/>(FastAPI + HTMX UI)"| K{"Human Decision"}
+    K -->|"Approve (with Override Notes if needed)"| L["HUMAN_APPROVED<br/>Eligible for ERP CSV/XLSX"]
+    K -->|"Reject"| I
+    L --> J
 ```
 
 ### 4.2 Estrutura de Diretórios
@@ -136,6 +138,7 @@ agentic-doc-triage/
 ├── uv.lock                         # Lockfile determinístico
 ├── .env.example                    # Configuração de provedores (Ollama padrão + cloud)
 ├── Dockerfile
+├── docker-compose.yml
 └── README.md                       # Documentação pública em inglês
 ```
 
@@ -153,7 +156,7 @@ agentic-doc-triage/
 | Código | Regra | Severidade | `recoverable` | Efeito no Roteamento |
 |---|---|---|:---:|---|
 | `INVALID_CNPJ` | Formato/dígitos repetidos/módulo 11 inválido | `CRITICAL` | Não | **`REJECTED`** (bloqueio duro) |
-| `DUPLICATE_DOCUMENT` | Mesmo `file_hash` OU `(vendor_cnpj, invoice_number)` já existente (não rejeitado) | `CRITICAL` | Não | **`REJECTED`** (bloqueio duro, registra `original_doc_id`) |
+| `DUPLICATE_DOCUMENT` | Mesmo `file_hash` OU `(vendor_cnpj, invoice_number)` já existente (não rejeitado) | `CRITICAL` | Não | **`REJECTED`** (bloqueio duro, registra `duplicate_of_doc_id` no `TriageResult` e na mensagem da issue) |
 | `MISSING_*` | Campo obrigatório ausente (`invoice_number`, `vendor_name`, `vendor_cnpj`, `issue_date`, `total_amount`) | `CRITICAL` | Sim | Dispara `self_correct` (1x); se persistir → `NEEDS_HUMAN_REVIEW` |
 | `LINE_ITEM_MATH_ERROR` | `abs(round(qty * unit_price, 2) - round(subtotal, 2)) > 0.02` | `CRITICAL` | Sim | Dispara `self_correct` (1x); se persistir → `NEEDS_HUMAN_REVIEW` |
 | `TOTAL_MISMATCH` | `abs(round(sum(subtotals), 2) - round(total_amount, 2)) > 0.05` | `CRITICAL` | Sim | Dispara `self_correct` (1x); se persistir → `NEEDS_HUMAN_REVIEW` |
@@ -168,6 +171,8 @@ agentic-doc-triage/
 ### 5.2 Política de `self_correct`
 - `max_retries = 1` por padrão (configurável até 2).
 - Só dispara quando há pelo menos 1 issue com `recoverable=True` e **nenhum** bloqueio duro (`INVALID_CNPJ` / `DUPLICATE_DOCUMENT`).
+  - Se uma issue `recoverable=True` coexistir com uma regra de alçada/negócio (ex.: `TOTAL_MISMATCH` + `EXCEEDS_CONTRACT_CEILING`), o `self_correct` dispara normalmente, pois corrigir o valor extraído pode resolver o estouro de teto.
+  - Por segurança (zero tolerância a falsos positivos), `INVALID_CNPJ` permanece como bloqueio duro (`recoverable=False`) na v1.0, mesmo que originado por erro de leitura do modelo.
 - Envia ao LLM o texto original do PDF + extração anterior + feedback específico da divergência (proibindo explicitamente fabricar valores).
 - Se a 2ª passagem corrigir a leitura e o documento passar em **100% das regras determinísticas**, é elegível para `AUTO_APPROVED` com `retries_used = 1` registrado na trilha de auditoria (`StepTrace`). Caso qualquer erro persista → `NEEDS_HUMAN_REVIEW`.
 
@@ -179,15 +184,20 @@ Quando um analista edita campos (ex.: `total_amount`, `cost_center`, `invoice_nu
 
 ### 5.4 Contrato de Exportação ERP (`CSV` e `XLSX`)
 - **Elegibilidade:** apenas registros com `decision == "auto_approved"` ou `human_status == "approved"`.
-- **Granularidade:** **1 linha por item (`LineItem`)**, refletindo o padrão real de importação de pedidos/notas em ERPs.
+- **Granularidade:** **1 linha por item (`LineItem`)**, refletindo o padrão real de importação de pedidos/notas em ERPs. Caso um documento aprovado (via override humano) não possua `line_items`, o exportador gera 1 linha sintética de resumo (`item_index=1`, `quantity=1`, `unit_price=doc_total_amount`, `item_subtotal=doc_total_amount`) para nunca omitir silenciosamente um registro aprovado.
 - **Colunas padronizadas:**
   `doc_id, invoice_number, document_type, vendor_name, vendor_cnpj, issue_date, cost_center, currency, item_index, sku_extracted, sku_erp, item_description, quantity, unit_price, item_subtotal, doc_total_amount, approval_mode, reviewer`
+
+### 5.5 Políticas de Ingestão & Edge Cases
+- **PDF vazio ou escaneado (sem texto extraível):** `pdfplumber` retorna texto vazio sem derrubar o pipeline; o documento segue normalmente para validação, dispara `MISSING_*` e cai em `NEEDS_HUMAN_REVIEW`.
+- **Arquivo inválido / corrompido ou acima do limite:** `POST /triage/upload` valida extensão/conteúdo PDF e limite de tamanho (padrão `10 MB`), retornando HTTP `422` em caso de falha.
+- **Planilhas de referência opcionais no upload:** se o usuário não enviar CSV/XLSX em `POST /triage/upload`, a API utiliza como fallback as bases padrão configuradas no servidor (`data/reference_vendors.csv` e, quando presente, `data/reference_catalog.xlsx`).
 
 ---
 
 ## 6. Massa de Dados Sintética (`scripts/generate_sample_pdfs.py`)
 
-O script gera 9 PDFs realistas em `data/sample_pdfs/` com layouts distintos entre fornecedores (tabelas com cabeçalhos variados, formato de pedido com coluna `"Qtd. Cx"`, formato de ordem de serviço sem grade), garantindo zero uso de dados confidenciais:
+O script gera 10 PDFs realistas em `data/sample_pdfs/` com layouts distintos entre fornecedores (tabelas com cabeçalhos variados, formato de pedido com coluna `"Qtd. Cx"`, formato de ordem de serviço sem grade), garantindo zero uso de dados confidenciais:
 1. `01_nf_limpa_padrao.pdf` — NF limpa, data `DD/MM/YYYY`, sem `cost_center` (resolvido deterministicamente) → `AUTO_APPROVED`.
 2. `02_pedido_coluna_custom.pdf` — Pedido com coluna `"Qtd. Cx"` (testa `MappingHints`) e SKUs no catálogo → `AUTO_APPROVED`.
 3. `03_nf_soma_divergente.pdf` — Soma dos itens não bate com o total (`TOTAL_MISMATCH`) → `NEEDS_HUMAN_REVIEW`.
@@ -197,6 +207,7 @@ O script gera 9 PDFs realistas em `data/sample_pdfs/` com layouts distintos entr
 7. `07_nf_fornecedor_desconhecido.pdf` — CNPJ válido ausente em `reference_vendors.csv` (`VENDOR_NOT_IN_REFERENCE`) → `NEEDS_HUMAN_REVIEW`.
 8. `08_nf_sku_sem_match.pdf` — Item ausente em `reference_catalog.xlsx` (`SKU_NOT_IN_CATALOG`) → `NEEDS_HUMAN_REVIEW`.
 9. `09_nf_duplicada.pdf` — Mesmo `(vendor_cnpj, invoice_number)` da `01_nf_limpa_padrao.pdf` (`DUPLICATE_DOCUMENT`) → `REJECTED`.
+10. `10_nf_data_futura_valor_invalido.pdf` — Data de emissão futura / valor não positivo (`FUTURE_ISSUE_DATE` / `NON_POSITIVE_AMOUNT`) → `NEEDS_HUMAN_REVIEW`.
 
 ---
 
