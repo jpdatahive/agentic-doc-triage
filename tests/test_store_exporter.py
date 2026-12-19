@@ -240,6 +240,76 @@ class TestTriageStore:
         assert metrics.pending_review == 0
         assert metrics.total_cost_usd == pytest.approx(0.001)
 
+    def test_erp_batch_dispatch_lifecycle(self, tmp_path: Path) -> None:
+        store = TriageStore(tmp_path / "batches.db")
+
+        # Empty dispatch raises ValueError
+        with pytest.raises(ValueError, match="No approved documents"):
+            store.dispatch_erp_batch("Joao Pedro")
+
+        rec_auto = _make_record(
+            "doc_auto",
+            RoutingDecision.AUTO_APPROVED,
+            invoice_number="NF-01",
+            file_hash="h1",
+            total_amount=1500.0,
+        )
+        rec_pending = _make_record(
+            "doc_pend",
+            RoutingDecision.NEEDS_HUMAN_REVIEW,
+            human_status="pending",
+            invoice_number="NF-02",
+            file_hash="h2",
+            total_amount=2000.0,
+        )
+        rec_rej = _make_record(
+            "doc_rej",
+            RoutingDecision.REJECTED,
+            human_status="rejected",
+            invoice_number="NF-03",
+            file_hash="h3",
+            total_amount=300.0,
+        )
+        store.save(rec_auto)
+        store.save(rec_pending)
+        store.save(rec_rej)
+
+        assert [r.doc_id for r in store.list_ready_for_erp()] == ["doc_auto"]
+        assert store.list_exported() == []
+        assert [r.doc_id for r in store.list_rejected()] == ["doc_rej"]
+
+        batch_1 = store.dispatch_erp_batch("Joao Pedro", notes="Lote manha")
+        assert batch_1.batch_id.endswith("-001")
+        assert batch_1.doc_count == 1
+        assert batch_1.total_amount_brl == 1500.0
+        assert batch_1.doc_ids == ["doc_auto"]
+
+        # Ready queue is now empty; doc_auto moved to exported
+        assert store.list_ready_for_erp() == []
+        exported = store.list_exported()
+        assert len(exported) == 1
+        assert exported[0].erp_batch_id == batch_1.batch_id
+        assert exported[0].exported_at is not None
+
+        # Dispatching again fails while ready queue is empty
+        with pytest.raises(ValueError, match="No approved documents"):
+            store.dispatch_erp_batch("Joao Pedro")
+
+        # Approve a new doc -> second batch gets sequence -002 without duplicating batch 1
+        rec_auto_2 = _make_record(
+            "doc_auto_2",
+            RoutingDecision.AUTO_APPROVED,
+            invoice_number="NF-04",
+            file_hash="h4",
+            total_amount=900.0,
+        )
+        store.save(rec_auto_2)
+        batch_2 = store.dispatch_erp_batch("Maria Souza")
+        assert batch_2.batch_id.endswith("-002")
+        assert batch_2.doc_ids == ["doc_auto_2"]
+        assert [b.batch_id for b in store.list_batches()] == [batch_2.batch_id, batch_1.batch_id]
+        assert [r.doc_id for r in store.get_batch_records(batch_1.batch_id)] == ["doc_auto"]
+
 
 class TestERPExporter:
     def test_export_erp_csv_and_xlsx_eligibility_columns_and_fallback(self) -> None:
