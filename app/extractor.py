@@ -81,8 +81,8 @@ def _parse_number(raw: str) -> float:
 
 
 def _strip_json_fences(raw_content: str) -> str:
-    """Defensively strip markdown code fences and surrounding prose from LLM JSON output."""
-    text = raw_content.strip()
+    """Defensively strip <think> blocks, markdown fences, and prose from LLM JSON output."""
+    text = re.sub(r"<think>[\s\S]*?</think>", "", raw_content, flags=re.IGNORECASE).strip()
     fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, flags=re.IGNORECASE)
     if fence_match:
         text = fence_match.group(1).strip()
@@ -382,16 +382,20 @@ class LLMExtractor(DocumentExtractor):
         base_url: str | None = None,
         api_key: str | None = None,
         model: str | None = None,
-        timeout: float = 60.0,
+        timeout: float | None = None,
         client: Any | None = None,
     ) -> None:
         self._base_url = base_url or os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
         self._api_key = api_key or os.getenv("LLM_API_KEY", "ollama")
         self._model = model or os.getenv("LLM_MODEL", "qwen2.5:7b")
+        resolved_timeout = (
+            timeout if timeout is not None else float(os.getenv("LLM_TIMEOUT_SECONDS", "30"))
+        )
         self._client = client or OpenAI(
             base_url=self._base_url,
             api_key=self._api_key,
-            timeout=timeout,
+            timeout=resolved_timeout,
+            max_retries=1,
         )
 
     @property
@@ -439,18 +443,28 @@ class LLMExtractor(DocumentExtractor):
         feedback: list[ValidationIssue] | None = None,
     ) -> ExtractedInvoice:
         user_prompt = self._build_user_prompt(doc, previous=previous, feedback=feedback)
-        response = self._client.chat.completions.create(
-            model=self._model,
-            temperature=0,
-            messages=[
-                {"role": "system", "content": _SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-        )
+        try:
+            response = self._client.chat.completions.create(
+                model=self._model,
+                temperature=0,
+                messages=[
+                    {"role": "system", "content": _SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
+        except Exception as exc:
+            raise RuntimeError(
+                f"LLM provider '{self._model}' request failed: {exc}"
+            ) from exc
 
         raw_content = response.choices[0].message.content or "{}"
         cleaned_json = _strip_json_fences(raw_content)
-        extracted = ExtractedInvoice.model_validate_json(cleaned_json)
+        try:
+            extracted = ExtractedInvoice.model_validate_json(cleaned_json)
+        except Exception as exc:
+            raise RuntimeError(
+                f"LLM provider '{self._model}' returned invalid JSON schema: {exc}"
+            ) from exc
 
         usage = getattr(response, "usage", None)
         prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)

@@ -201,7 +201,10 @@ def create_app(
             store=store,
             reference_date=reference_date,
         )
-        result = agent.triage(doc)
+        try:
+            result = agent.triage(doc)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
         raw_texts[result.doc_id] = raw_text
         return result
 
