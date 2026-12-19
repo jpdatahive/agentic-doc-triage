@@ -75,14 +75,32 @@ def _evaluate_extractor(
             reference_date=ref_date,
         )
 
-        for case in pdf_cases:
+        for idx, case in enumerate(pdf_cases, start=1):
             hints = (
                 MappingHints.model_validate(case["mapping_hints"])
                 if case.get("mapping_hints")
                 else None
             )
             pdf_path = ROOT_DIR / case["pdf_path"]
-            result = agent.triage_pdf(pdf_path, mapping_hints=hints)
+            print(
+                f"  [{idx:02d}/{len(pdf_cases):02d}] {extractor.provider_name} -> {pdf_path.name} ...",
+                end=" ",
+                flush=True,
+            )
+            try:
+                result = agent.triage_pdf(pdf_path, mapping_hints=hints)
+            except Exception as exc:
+                print(f"ERROR ({exc})", flush=True)
+                exp_dec = case["expected_decision"]
+                if exp_dec != RoutingDecision.AUTO_APPROVED.value:
+                    non_auto_total += 1
+                field_total += len(case.get("expected_fields", {}))
+                continue
+
+            print(
+                f"{result.decision.value} ({result.total_latency_ms:.0f} ms, retries={result.retries_used})",
+                flush=True,
+            )
             latencies.append(result.total_latency_ms)
             total_cost += result.estimated_cost_usd
 
