@@ -10,6 +10,28 @@ A production-oriented document triage, deterministic cross-referencing, HITL rev
 
 ---
 
+## Visual Walkthrough
+
+### End-to-End Flow (Upload → HITL Review → ERP Batch Dispatch → Audit History & Dark Mode)
+
+![End-to-end HITL Document Triage & ERP Dispatch workflow](docs/assets/workflow-demo.gif)
+
+### Key Screens (Light & Dark Mode)
+
+| Step 01 — Multi-PDF Upload (Light) | Step 02 — Deterministic HITL Queue (Light) |
+| :---: | :---: |
+| ![Step 01 Upload](docs/assets/01-upload.png) | ![Step 02 HITL Queue](docs/assets/02-hitl-queue.png) |
+
+| Split-Screen HITL Review & Evidence | Step 03 — ERP Batch Dispatch (Dark) |
+| :---: | :---: |
+| ![Split-Screen HITL Review](docs/assets/03-hitl-review-split.png) | ![Step 03 ERP Batch Dispatch](docs/assets/04-erp-dispatch-dark.png) |
+
+| History, KPIs & Immutable ERP Batch Exports (Dark) |
+| :---: |
+| ![History and Audit](docs/assets/05-history-audit-dark.png) |
+
+---
+
 ## Why This Project Exists
 
 In real B2B back-office operations, analysts receive supplier PDFs (invoices, purchase orders, packing lists, service orders) with inconsistent layouts, packaging units (boxes vs. units vs. items-per-box), and column names, and must reconcile them against internal spreadsheets (vendor master data, SKU catalogs, contract ceilings) before importing them into an ERP.
