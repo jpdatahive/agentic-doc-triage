@@ -21,7 +21,7 @@ Running this 1-by-1 in corporate ChatGPT/Copilot works to validate the workflow,
 ```mermaid
 flowchart LR
     A["Inputs<br/>PDF(s) + Optional Reference Sheet (CSV/XLSX)<br/>+ Optional Mapping Hints"] --> B["1. ingest<br/>PDF Extraction (pdfplumber / pypdf)"]
-    B --> C["2. extract<br/>Pluggable LLM (Structured JSON)<br/>or Offline Fixture Extractor"]
+    B --> C["2. extract<br/>OpenAI-Compatible LLM (Ollama/Gemini/Groq)<br/>or Offline Fixture Extractor"]
     C --> D["3. normalize<br/>100% Deterministic<br/>(Dates, CNPJ, Strings)"]
     D --> E["4. reconcile & validate<br/>100% Deterministic<br/>(CSV/XLSX Cross-Ref, CNPJ Mod-11,<br/>Arithmetic, Contract Ceiling, Duplicates)"]
     E -->|"Extraction/Arithmetic Discrepancy<br/>and retries < max_retries"| F["5. self_correct<br/>Targeted LLM Re-inspection<br/>of Source PDF"]
@@ -42,7 +42,8 @@ flowchart LR
 - **100% Deterministic Reconciliation & Validation Engine:** Cross-references extracted records against external CSV/XLSX reference sheets (vendor master data, SKUs, contracts) in pure Python — never delegating joins to the LLM. Enforces modulo-11 CNPJ check digits, line-item vs. total arithmetic, non-positive amount guardrails, contract auto-approve ceilings, and **idempotency / duplicate document detection** (`(cnpj, document_number)` and file hash).
 - **Deterministic Normalization + Targeted Self-Correction:** Trivial formatting (`DD/MM/YYYY` → `YYYY-MM-DD`, CNPJ punctuation stripping) runs deterministically before validation. Bounded LLM self-correction (`max_retries <= 2`) triggers strictly on real extraction discrepancies (e.g., line-item sum does not match invoice total) by re-inspecting the source PDF with targeted feedback — never fabricating amounts.
 - **Evidence-Based HITL Routing & Lightweight Web Review UI:** Auto-approval relies strictly on deterministic compliance signals (never trusting self-reported LLM confidence scores). Flagged exceptions enter a SQLite HITL queue served via a lightweight **FastAPI + Jinja2/HTMX Review UI**, where analysts inspect the source text, red validation alerts, edit fields, and approve or reject with a full audit trail.
-- **Batch Processing, Audit Trail & ERP Export (CSV/XLSX):** Persists step-by-step execution traces (`StepTrace`), exports eligible records to standardized **CSV or XLSX** templates for ERP ingestion, and outputs a batch operational summary (auto-approve rate, HITL count, duplicates blocked, LLM token cost, and latency).
+- **Batch Processing, Audit Trail & ERP Export (CSV/XLSX):** Persists step-by-step execution traces (`StepTrace`), exports eligible records to standardized **CSV or XLSX** templates (**1 row per line item**) for ERP ingestion, and outputs a batch operational summary (auto-approve rate, HITL count, duplicates blocked, LLM token cost, and latency).
+- **Provider-Agnostic LLM Extraction (No LangChain):** Lightweight OpenAI-compatible client (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`) supporting **local Ollama** by default and zero-code switching to **Google Gemini (free tier), Groq, or OpenRouter** via `.env`.
 - **Two-Tier Evaluation Strategy:**
   - **CI Regression Gate (PR/Push, zero-cost):** Tests deterministic reconciliation, validation, routing policy, and recorded LLM output cassettes (including real failure modes) enforcing `false_auto_approve_rate == 0.0%`.
   - **Live LLM Eval Suite (on-demand / release):** Runs the golden PDF dataset against real LLM models (e.g., `gpt-4o-mini`), generating a reproducible benchmark report (field accuracy, routing accuracy, p95 latency, and cost per 1,000 documents).
