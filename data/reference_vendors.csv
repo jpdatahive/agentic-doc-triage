@@ -1,0 +1,13 @@
+vendor_cnpj,vendor_name,status,auto_approve_limit_brl,default_cost_center
+12.345.678/0001-95,Alpha Suprimentos Industriais Ltda,active,10000.00,CC-OPS-100
+23.456.789/0001-95,Beta Embalagens e Logistica S.A.,active,15000.00,CC-LOG-200
+34.567.890/0001-30,Gama Tecnologia Corporativa Ltda,active,25000.00,CC-TI-300
+45.678.901/0001-75,Delta Manutencao Predial Ltda,suspended,12000.00,CC-FAC-400
+61.234.567/0001-17,Epsilon Atacado de Alimentos e Copa Ltda,active,8000.00,CC-ADM-500
+62.345.678/0001-63,Zeta Distribuidora de Materiais Eletricos S.A.,active,30000.00,CC-ENG-600
+63.456.789/0001-00,Eta Quimica e Higienizacao Industrial Ltda,active,18000.00,CC-OPS-100
+64.567.890/0001-09,Theta Papelaria e Suprimentos Corporativos Ltda,active,6000.00,CC-ADM-500
+65.678.901/0001-82,Iota Ferramentas e Abrasivos do Brasil Ltda,active,20000.00,CC-MAN-700
+66.789.012/0001-55,Kappa Transportes e Paletizacao Ltda,active,40000.00,CC-LOG-200
+67.890.123/0001-16,Lambda Servicos Graficos e Etiquetas Ltda,suspended,9000.00,CC-MKT-800
+68.901.234/0001-43,Mu Equipamentos Pesados e Locacao S.A.,inactive,50000.00,CC-ENG-600
