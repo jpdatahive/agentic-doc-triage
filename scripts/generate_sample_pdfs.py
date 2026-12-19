@@ -17,6 +17,7 @@ from fpdf import FPDF
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT_DIR / "data" / "sample_pdfs"
+MESSY_OUTPUT_DIR = ROOT_DIR / "data" / "messy_pdfs"
 
 
 @dataclass(frozen=True)
@@ -460,12 +461,121 @@ def generate_pdf(spec: SampleDocumentSpec, output_dir: Path = OUTPUT_DIR) -> Pat
 
 
 def generate_all(output_dir: Path = OUTPUT_DIR) -> list[Path]:
-    """Generate all synthetic PDFs and return their paths."""
+    """Generate all structured synthetic PDFs and return their paths."""
     return [generate_pdf(spec, output_dir=output_dir) for spec in SAMPLE_DOCS]
+
+
+def _save_raw_lines_pdf(target_path: Path, title: str, lines: list[str]) -> Path:
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.cell(0, 9, title, new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "", 10)
+    for line in lines:
+        if line == "":
+            pdf.ln(4)
+        else:
+            pdf.multi_cell(0, 6, line, new_x="LMARGIN", new_y="NEXT")
+    pdf.output(str(target_path))
+    return target_path
+
+
+def generate_messy_pdfs(output_dir: Path = MESSY_OUTPUT_DIR) -> list[Path]:
+    """Generate 4 unstructured/messy B2B PDFs designed to stress-test LLM vs. regex extraction."""
+    specs: list[tuple[str, str, list[str]]] = [
+        (
+            "M01_multiplos_cnpjs_e_datas.pdf",
+            "DANFE SIMPLIFICADO - FATURAMENTO B2B",
+            [
+                "DADOS DO TOMADOR / DESTINATARIO (CLIENTE):",
+                "Empresa Compradora Exemplo S.A. - CNPJ: 99.888.777/0001-01",
+                "Vencimento do Boleto: 20/12/2026 | Previsao de Entrega: 05/12/2026",
+                "",
+                "TRANSPORTADORA CONTRATADA:",
+                "TransRapido Cargas Ltda - CNPJ: 88.777.666/0001-22 - Frete CIF",
+                "",
+                "EMITENTE / FORNECEDOR DA MERCADORIA:",
+                "Zeta Distribuidora de Materiais Eletricos S.A.",
+                "Inscricao CNPJ Emitente: 62.345.678/0001-63",
+                "Documento Fiscal Nr. NF-ZETA-8821 emitido em 24/11/2026",
+                "",
+                "RELACAO DE MATERIAIS (SEM GRADE):",
+                "ELE-701   Disjuntor DIN Bipolar 32A Curva C       20 UN   R$ 45,00    R$ 900,00",
+                "ELE-702   Cabo Flexivel 2,5mm Preto (Rolo 100m)   10 RL   R$ 210,00   R$ 2.100,00",
+                "",
+                "Importancia Liquida Faturada: R$ 3.000,00 (Moeda Real Brasileiro)",
+            ],
+        ),
+        (
+            "M02_texto_corrido_sem_tabela.pdf",
+            "NOTIFICACAO DE FATURAMENTO E COBRANCA",
+            [
+                "Prezado setor financeiro,",
+                "",
+                "Formalizamos por meio deste comunicado a cobranca referente ao fornecimento",
+                "realizado pela Eta Quimica e Higienizacao Industrial Ltda, inscrita sob o",
+                "cadastro nacional 63.456.789/0001-00, faturada em 18 de novembro de 2026",
+                "sob a referencia fatura ETA-2026-410.",
+                "",
+                "Conforme pedido aprovado, foram entregues no almoxarifado:",
+                "- 30 unidades do item LIM-601 (Detergente Neutro Industrial 5L) ao preco",
+                "  unitario de R$ 40,00 cada, totalizando R$ 1.200,00;",
+                "- 40 unidades do item LIM-602 (Alcool 70% Liquido 1L) a R$ 15,00 por",
+                "  unidade, perfazendo R$ 600,00.",
+                "",
+                "O montante global devido nesta operacao e de R$ 1.800,00, apropriado",
+                "no centro de custo CC-OPS-100, com vencimento para 30 dias.",
+            ],
+        ),
+        (
+            "M03_colunas_invertidas_sem_grade.pdf",
+            "ROMANEIO DE DESPACHO // IOTA FERRAMENTAS",
+            [
+                "Emitido por: Iota Ferramentas e Abrasivos do Brasil Ltda (65.678.901/0001-82)",
+                "Ref. Doc: ROM-9045   Data Emissao: 22/11/2026   Alocacao: CC-MAN-700",
+                "",
+                "Vlr. Tot.     Qtde   Un/Cx   Vlr. Un.   Ref.      Discriminacao do Material",
+                "R$ 1.500,00   100    25      R$ 15,00   FER-801   Disco de Corte Inox 4.1/2\" x 1mm",
+                "R$ 1.125,00   25     25      R$ 45,00   FAC-304   Lampada LED Tubular T8 18W 6500K",
+                "",
+                "Fechamento do Romaneio: R$ 2.625,00",
+            ],
+        ),
+        (
+            "M04_rodape_concorrente_soma_errada.pdf",
+            "FATURA DE FORNECIMENTO E LOGISTICA",
+            [
+                "Fornecedor Emissor: Kappa Transportes e Paletizacao Ltda",
+                "CNPJ do Emissor: 66.789.012/0001-55",
+                "Fatura: FAT-KAPPA-309 | Data de Emissao: 26/11/2026 | Centro Custo: CC-LOG-200",
+                "",
+                "ITENS FATURADOS:",
+                "1) EMB-103 - Pallet Plastico Padrao PBR 100x120cm | 20 un x R$ 220,00 = R$ 4.400,00",
+                "2) EMB-105 - Plastico Bolha 1,30m x 100m          | 10 rl x R$ 160,00 = R$ 1.600,00",
+                "",
+                "RESUMO FINANCEIRO:",
+                "Total dos Produtos (Bruto): R$ 6.000,00",
+                "Desconto Comercial: R$ 0,00",
+                "Taxa de Descarga / Seguro Avulso (nao discriminado nos itens): R$ 450,00",
+                "VALOR LIQUIDO A PAGAR: R$ 6.450,00",
+            ],
+        ),
+    ]
+    return [
+        _save_raw_lines_pdf(output_dir / filename, title, lines)
+        for filename, title, lines in specs
+    ]
 
 
 if __name__ == "__main__":
     generated = generate_all()
-    print(f"Generated {len(generated)} synthetic PDFs in {OUTPUT_DIR}:")
+    print(f"Generated {len(generated)} structured PDFs in {OUTPUT_DIR}:")
     for path in generated:
+        print(f"  - {path.name}")
+    messy = generate_messy_pdfs()
+    print(f"\nGenerated {len(messy)} messy/unstructured PDFs in {MESSY_OUTPUT_DIR}:")
+    for path in messy:
         print(f"  - {path.name}")

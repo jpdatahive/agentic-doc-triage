@@ -232,3 +232,19 @@ def test_packaging_schema_fields() -> None:
     )
     assert item.total_units == 80
     assert item.box_quantity == 8
+
+
+def test_messy_pdfs_exist_and_are_readable() -> None:
+    messy_dir = DATA_DIR / "messy_pdfs"
+    expected_messy = [
+        "M01_multiplos_cnpjs_e_datas.pdf",
+        "M02_texto_corrido_sem_tabela.pdf",
+        "M03_colunas_invertidas_sem_grade.pdf",
+        "M04_rodape_concorrente_soma_errada.pdf",
+    ]
+    for filename in expected_messy:
+        pdf_path = messy_dir / filename
+        assert pdf_path.exists(), f"Missing messy PDF: {filename}"
+        with pdfplumber.open(pdf_path) as pdf:
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+        assert text.strip(), f"Empty extracted text in {filename}"
