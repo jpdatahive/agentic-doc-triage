@@ -1,0 +1,18 @@
+services:
+  triage-api:
+    build: .
+    container_name: agentic-doc-triage
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - EXTRACTOR_PROVIDER=${EXTRACTOR_PROVIDER:-offline}
+      - TRIAGE_DB_PATH=/app/storage/triage.db
+    volumes:
+      - triage_storage:/app/storage
+    restart: unless-stopped
+
+volumes:
+  triage_storage:
