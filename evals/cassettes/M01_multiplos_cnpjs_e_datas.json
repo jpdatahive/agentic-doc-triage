@@ -1,0 +1,29 @@
+{
+  "document_type": "NF-e",
+  "invoice_number": "NF-ZETA-8821",
+  "vendor_name": "Zeta Distribuidora de Materiais Eletricos S.A.",
+  "vendor_cnpj": "62.345.678/0001-63",
+  "issue_date": "24/11/2026",
+  "currency": "BRL",
+  "total_amount": 3000.0,
+  "cost_center": null,
+  "extractor_notes": "Recorded LLM extraction from messy multi-CNPJ/multi-date PDF.",
+  "line_items": [
+    {
+      "sku": "ELE-701",
+      "description": "Disjuntor DIN Bipolar 32A Curva C",
+      "quantity": 20,
+      "unit_of_measure": "UN",
+      "unit_price": 45.0,
+      "subtotal": 900.0
+    },
+    {
+      "sku": "ELE-702",
+      "description": "Cabo Flexivel 2,5mm Preto (Rolo 100m)",
+      "quantity": 10,
+      "unit_of_measure": "RL",
+      "unit_price": 210.0,
+      "subtotal": 2100.0
+    }
+  ]
+}

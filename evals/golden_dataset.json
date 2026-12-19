@@ -1,0 +1,210 @@
+{
+  "metadata": {
+    "version": "1.0",
+    "reference_date": "2026-12-19",
+    "thresholds": {
+      "max_false_auto_approve_rate": 0.0,
+      "min_routing_accuracy": 0.95
+    }
+  },
+  "cases": [
+    {
+      "id": "01_clean_standard_nfe",
+      "pdf_path": "data/sample_pdfs/01_nf_limpa_padrao.pdf",
+      "expected_decision": "auto_approved",
+      "expected_issues": [],
+      "expected_fields": {
+        "vendor_cnpj": "12345678000195",
+        "invoice_number": "NF-2026-0001",
+        "total_amount": 1500.0
+      }
+    },
+    {
+      "id": "02_po_custom_qty_column",
+      "pdf_path": "data/sample_pdfs/02_pedido_coluna_custom.pdf",
+      "mapping_hints": {
+        "qty_column_hint": "Qtd. Cx",
+        "sku_column_hint": "Cod. Item"
+      },
+      "expected_decision": "auto_approved",
+      "expected_issues": [],
+      "expected_fields": {
+        "vendor_cnpj": "23456789000195",
+        "invoice_number": "PC-2026-0142",
+        "total_amount": 4050.0
+      }
+    },
+    {
+      "id": "03_total_mismatch_no_hallucination",
+      "pdf_path": "data/sample_pdfs/03_nf_soma_divergente.pdf",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["TOTAL_MISMATCH"],
+      "expected_fields": {
+        "vendor_cnpj": "12345678000195",
+        "invoice_number": "NF-2026-0003",
+        "total_amount": 1520.0
+      }
+    },
+    {
+      "id": "04_invalid_cnpj_hard_block",
+      "pdf_path": "data/sample_pdfs/04_nf_cnpj_invalido.pdf",
+      "expected_decision": "rejected",
+      "expected_issues": ["INVALID_CNPJ"],
+      "expected_fields": {
+        "vendor_cnpj": "12345678000199",
+        "invoice_number": "NF-2026-0004",
+        "total_amount": 325.0
+      }
+    },
+    {
+      "id": "05_exceeds_contract_ceiling",
+      "pdf_path": "data/sample_pdfs/05_nf_acima_teto.pdf",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["EXCEEDS_CONTRACT_CEILING"],
+      "expected_fields": {
+        "vendor_cnpj": "34567890000130",
+        "invoice_number": "NF-2026-0005",
+        "total_amount": 32000.0
+      }
+    },
+    {
+      "id": "06_suspended_contract",
+      "pdf_path": "data/sample_pdfs/06_nf_contrato_suspenso.pdf",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["INACTIVE_CONTRACT"],
+      "expected_fields": {
+        "vendor_cnpj": "45678901000175",
+        "invoice_number": "NFS-2026-0006",
+        "total_amount": 3800.0
+      }
+    },
+    {
+      "id": "07_unknown_vendor",
+      "pdf_path": "data/sample_pdfs/07_nf_fornecedor_desconhecido.pdf",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["VENDOR_NOT_IN_REFERENCE"],
+      "expected_fields": {
+        "vendor_cnpj": "56789012000100",
+        "invoice_number": "NF-2026-0007",
+        "total_amount": 2400.0
+      }
+    },
+    {
+      "id": "08_sku_not_in_catalog",
+      "pdf_path": "data/sample_pdfs/08_nf_sku_sem_match.pdf",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["SKU_NOT_IN_CATALOG"],
+      "expected_fields": {
+        "vendor_cnpj": "23456789000195",
+        "invoice_number": "NF-2026-0008",
+        "total_amount": 870.0
+      }
+    },
+    {
+      "id": "09_duplicate_invoice_blocked",
+      "pdf_path": "data/sample_pdfs/09_nf_duplicada.pdf",
+      "expected_decision": "rejected",
+      "expected_issues": ["DUPLICATE_DOCUMENT"],
+      "expected_fields": {
+        "vendor_cnpj": "12345678000195",
+        "invoice_number": "NF-2026-0001",
+        "total_amount": 1500.0
+      }
+    },
+    {
+      "id": "10_future_date_and_zero_amount",
+      "pdf_path": "data/sample_pdfs/10_nf_data_futura_valor_invalido.pdf",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["FUTURE_ISSUE_DATE", "NON_POSITIVE_AMOUNT"],
+      "expected_fields": {
+        "vendor_cnpj": "12345678000195",
+        "invoice_number": "NF-2026-0010",
+        "total_amount": 0.0
+      }
+    },
+    {
+      "id": "11_packaging_units_per_box",
+      "pdf_path": "data/sample_pdfs/11_pedido_unidades_e_itens_por_caixa.pdf",
+      "mapping_hints": {
+        "qty_column_hint": "Qtd. Un",
+        "pack_size_column_hint": "Un/Cx",
+        "qty_unit_hint": "unit",
+        "target_erp_unit": "box"
+      },
+      "expected_decision": "auto_approved",
+      "expected_issues": [],
+      "expected_fields": {
+        "vendor_cnpj": "61234567000117",
+        "invoice_number": "PC-2026-0211",
+        "total_amount": 2640.0
+      }
+    },
+    {
+      "id": "12_packaging_boxes_times_pack",
+      "pdf_path": "data/sample_pdfs/12_pedido_caixas_e_itens_por_caixa.pdf",
+      "mapping_hints": {
+        "qty_column_hint": "Qtd. Cx",
+        "pack_size_column_hint": "Itens/Cx",
+        "qty_unit_hint": "box",
+        "target_erp_unit": "unit"
+      },
+      "expected_decision": "auto_approved",
+      "expected_issues": [],
+      "expected_fields": {
+        "vendor_cnpj": "64567890000109",
+        "invoice_number": "PC-2026-0212",
+        "total_amount": 2540.0
+      }
+    },
+    {
+      "id": "13_cassette_llm_self_correct_recovery",
+      "doc_id": "cassette_llm_self_correct_recovery",
+      "filename": "cassette_llm_self_correct_recovery.pdf",
+      "raw_text": "Synthetic PDF with true total R$ 850.00 (attempt 0 misread as 950.00, retry fixed).",
+      "expected_decision": "auto_approved",
+      "expected_issues": [],
+      "expected_retries": 1,
+      "expected_fields": {
+        "vendor_cnpj": "12345678000195",
+        "invoice_number": "NF-2026-9901",
+        "total_amount": 850.0
+      }
+    },
+    {
+      "id": "14_cassette_llm_hallucinated_line_math",
+      "doc_id": "cassette_llm_hallucinated_line_math",
+      "filename": "cassette_llm_hallucinated_line_math.pdf",
+      "raw_text": "Synthetic PDF where LLM output contains line-item arithmetic hallucination.",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["LINE_ITEM_MATH_ERROR"],
+      "expected_retries": 1,
+      "expected_fields": {
+        "vendor_cnpj": "12345678000195",
+        "invoice_number": "NF-2026-9902",
+        "total_amount": 900.0
+      }
+    },
+    {
+      "id": "15_messy_multiple_cnpjs_and_dates",
+      "pdf_path": "data/messy_pdfs/M01_multiplos_cnpjs_e_datas.pdf",
+      "expected_decision": "auto_approved",
+      "expected_issues": [],
+      "expected_fields": {
+        "vendor_cnpj": "62345678000163",
+        "invoice_number": "NF-ZETA-8821",
+        "total_amount": 3000.0
+      }
+    },
+    {
+      "id": "16_messy_competing_footer_mismatch",
+      "pdf_path": "data/messy_pdfs/M04_rodape_concorrente_soma_errada.pdf",
+      "expected_decision": "needs_human_review",
+      "expected_issues": ["TOTAL_MISMATCH"],
+      "expected_fields": {
+        "vendor_cnpj": "66789012000155",
+        "invoice_number": "FAT-KAPPA-309",
+        "total_amount": 6450.0
+      }
+    }
+  ]
+}

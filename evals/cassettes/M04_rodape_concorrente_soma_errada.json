@@ -1,0 +1,29 @@
+{
+  "document_type": "NF-e",
+  "invoice_number": "FAT-KAPPA-309",
+  "vendor_name": "Kappa Transportes e Paletizacao Ltda",
+  "vendor_cnpj": "66.789.012/0001-55",
+  "issue_date": "26/11/2026",
+  "currency": "BRL",
+  "total_amount": 6450.0,
+  "cost_center": "CC-LOG-200",
+  "extractor_notes": "Recorded LLM extraction faithfully preserving competing footer total (6450.00 vs 6000.00 items sum).",
+  "line_items": [
+    {
+      "sku": "EMB-103",
+      "description": "Pallet Plastico Padrao PBR 100x120cm",
+      "quantity": 20,
+      "unit_of_measure": "UN",
+      "unit_price": 220.0,
+      "subtotal": 4400.0
+    },
+    {
+      "sku": "EMB-105",
+      "description": "Plastico Bolha 1,30m x 100m",
+      "quantity": 10,
+      "unit_of_measure": "RL",
+      "unit_price": 160.0,
+      "subtotal": 1600.0
+    }
+  ]
+}

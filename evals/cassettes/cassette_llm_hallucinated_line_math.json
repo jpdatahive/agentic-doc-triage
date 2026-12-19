@@ -1,0 +1,20 @@
+{
+  "document_type": "NF-e",
+  "invoice_number": "NF-2026-9902",
+  "vendor_name": "Alpha Suprimentos Industriais Ltda",
+  "vendor_cnpj": "12.345.678/0001-95",
+  "issue_date": "16/11/2026",
+  "currency": "BRL",
+  "total_amount": 900.0,
+  "cost_center": "CC-OPS-100",
+  "extractor_notes": "Recorded LLM failure mode: line item qty * unit_price (850.00) != subtotal (900.00).",
+  "line_items": [
+    {
+      "sku": "SUP-001",
+      "description": "Luva Nitrilica Industrial (Cx 100un)",
+      "quantity": 10,
+      "unit_price": 85.0,
+      "subtotal": 900.0
+    }
+  ]
+}
