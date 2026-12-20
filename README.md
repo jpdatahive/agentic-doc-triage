@@ -80,21 +80,11 @@ docker compose up --build
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    A["Inputs<br/>PDF(s) + Reference Sheets (CSV/XLSX)<br/>+ Optional MappingHints"] --> B["1. ingest<br/>pdfplumber + sha256"]
-    B --> C["2. extract<br/>OpenAI-Compatible LLM (Ollama/Gemini/Groq)<br/>or Offline/Cassette Extractor"]
-    C --> D["3. normalize<br/>100% Deterministic<br/>(Dates, CNPJ, Cost Center, Box/Unit Math)"]
-    D --> E["4. reconcile & validate<br/>100% Deterministic<br/>(Vendors + SKUs, CNPJ Mod-11,<br/>Arithmetic, Ceiling, Duplicates)"]
-    E -->|"Recoverable Discrepancy<br/>and retries < max_retries (1)"| F["5. self_correct<br/>Targeted LLM Re-inspection<br/>of Source PDF"]
-    F --> D
-    E -->|"Clean & Reconciled"| G["AUTO_APPROVED<br/>Ready for ERP Batch"]
-    E -->|"Over Ceiling, Unknown Vendor/SKU<br/>or Unresolved Issue"| H["NEEDS_HUMAN_REVIEW<br/>SQLite HITL Queue"]
-    E -->|"INVALID_CNPJ or<br/>DUPLICATE_DOCUMENT"| I["REJECTED<br/>Hard Compliance Block"]
-    H -->|"Analyst Review + Re-validation<br/>(FastAPI + HTMX UI)"| K["HUMAN_APPROVED / REJECTED<br/>with Reviewer Audit Trail"]
-    K --> G
-    G --> L["ERP Batch Dispatch<br/>Immutable CSV/XLSX (1 row/item)<br/>+ Batch History"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/main-flow-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/main-flow-light.svg" />
+  <img alt="Main tool flow" src="docs/diagrams/main-flow-light.svg" />
+</picture>
 
 ---
 
