@@ -92,6 +92,8 @@ docker compose up --build
   <img alt="Main tool flow" src="docs/diagrams/main-flow-light.svg" />
 </picture>
 
+> Portuguese (PT-BR) Light & Dark architecture diagrams are also available in [`docs/diagrams/main-flow-pt-light.svg`](docs/diagrams/main-flow-pt-light.svg) and [`docs/diagrams/main-flow-pt-dark.svg`](docs/diagrams/main-flow-pt-dark.svg).
+
 ---
 
 ## Two-Tier Evaluation Results
