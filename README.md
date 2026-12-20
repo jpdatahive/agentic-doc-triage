@@ -12,23 +12,29 @@ A production-oriented document triage, deterministic cross-referencing, HITL rev
 
 ## Visual Walkthrough
 
-### End-to-End Flow (Upload → HITL Review → ERP Batch Dispatch → Audit History & Dark Mode)
+### End-to-End Flow (Upload → HITL Review → ERP Batch Dispatch → Audit History)
 
-![End-to-end HITL Document Triage & ERP Dispatch workflow](docs/assets/workflow-demo.gif)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/workflow-demo-dark.gif" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/en/workflow-demo-light.gif" />
+  <img alt="End-to-end HITL Document Triage & ERP Dispatch workflow" src="docs/assets/en/workflow-demo-light.gif" />
+</picture>
 
-### Key Screens (Light & Dark Mode)
+### Key Screens (Adapts Automatically to Light & Dark Mode)
 
-| Step 01 — Multi-PDF Upload (Light) | Step 02 — Deterministic HITL Queue (Light) |
+| Step 01 — Multi-PDF Upload | Step 02 — Deterministic HITL Queue |
 | :---: | :---: |
-| ![Step 01 Upload](docs/assets/01-upload.png) | ![Step 02 HITL Queue](docs/assets/02-hitl-queue.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/01-upload-dark.png" /><source media="(prefers-color-scheme: light)" srcset="docs/assets/en/01-upload-light.png" /><img alt="Step 01 Upload" src="docs/assets/en/01-upload-light.png" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/02-hitl-queue-dark.png" /><source media="(prefers-color-scheme: light)" srcset="docs/assets/en/02-hitl-queue-light.png" /><img alt="Step 02 HITL Queue" src="docs/assets/en/02-hitl-queue-light.png" /></picture> |
 
-| Split-Screen HITL Review & Evidence | Step 03 — ERP Batch Dispatch (Dark) |
+| Split-Screen HITL Review & Evidence | Step 03 — ERP Batch Dispatch |
 | :---: | :---: |
-| ![Split-Screen HITL Review](docs/assets/03-hitl-review-split.png) | ![Step 03 ERP Batch Dispatch](docs/assets/04-erp-dispatch-dark.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/03-hitl-review-split-dark.png" /><source media="(prefers-color-scheme: light)" srcset="docs/assets/en/03-hitl-review-split-light.png" /><img alt="Split-Screen HITL Review" src="docs/assets/en/03-hitl-review-split-light.png" /></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/04-erp-dispatch-dark.png" /><source media="(prefers-color-scheme: light)" srcset="docs/assets/en/04-erp-dispatch-light.png" /><img alt="Step 03 ERP Batch Dispatch" src="docs/assets/en/04-erp-dispatch-light.png" /></picture> |
 
-| History, KPIs & Immutable ERP Batch Exports (Dark) |
+| History, KPIs & Immutable ERP Batch Exports |
 | :---: |
-| ![History and Audit](docs/assets/05-history-audit-dark.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/en/05-history-audit-dark.png" /><source media="(prefers-color-scheme: light)" srcset="docs/assets/en/05-history-audit-light.png" /><img alt="History and Audit" src="docs/assets/en/05-history-audit-light.png" /></picture> |
+
+> Portuguese (PT-BR) Light & Dark screenshots and GIFs are also available in [`docs/assets/pt/`](docs/assets/pt/).
 
 ---
 
