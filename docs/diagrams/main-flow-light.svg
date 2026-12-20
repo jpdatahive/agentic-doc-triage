@@ -1,0 +1,396 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 760" role="img" aria-labelledby="diagram-title diagram-desc">
+  <title id="diagram-title">Agentic Document Triage — Main Pipeline Flow (Light Theme)</title>
+  <desc id="diagram-desc">
+    End-to-end architecture flow of Agentic Document Triage: 1) Receive supplier PDFs, reference vendor/SKU sheets, and optional MappingHints via CLI, REST API, or Web UI; 2) Ingest PDF text/tables with pdfplumber and SHA-256 hash; 3) Extract raw fields inside the LLM boundary (OpenAI-compatible LLM or offline cassettes); 4) Normalize dates, CNPJ, cost center, and box-to-unit math deterministically; 5) Reconcile against CSV/XLSX sheets and validate Mod-11 CNPJ, arithmetic, contract ceiling, and duplicates; 6) Evidence check routes recoverable issues to bounded self-correction (max 1 retry), hard blocks to Rejected, business issues to HITL Web Review with deterministic re-validation, and clean documents to Auto-Approved; 8) Dispatch approved documents into immutable ERP batches (CSV/XLSX) audited in SQLite.
+  </desc>
+
+  <defs>
+    <style>
+      .bg-canvas { fill: #F2F0E8; }
+      .frame { fill: #F9F8F3; stroke: #141413; stroke-width: 2; }
+      .topbar { fill: #EAE7DC; stroke: #141413; stroke-width: 1.5; }
+      .group-box { fill: #F2F0E8; stroke: #C9C5B8; stroke-width: 1.5; }
+      .group-box-llm { fill: #EAE7DC; stroke: #141413; stroke-width: 1.5; stroke-dasharray: 7 5; }
+      .group-hdr { fill: #EAE7DC; stroke: #141413; stroke-width: 1.5; }
+      .group-hdr-dark { fill: #141413; stroke: #141413; stroke-width: 1.5; }
+
+      .node-primary { fill: #141413; stroke: #141413; stroke-width: 2; }
+      .node-det { fill: #F9F8F3; stroke: #141413; stroke-width: 2; }
+      .node-llm { fill: #F9F8F3; stroke: #141413; stroke-width: 2; stroke-dasharray: 6 4; }
+      .node-llm-retry { fill: #FBE9EB; stroke: #D11A2A; stroke-width: 2; stroke-dasharray: 6 4; }
+      .node-decision { fill: #EAE7DC; stroke: #141413; stroke-width: 2; }
+      .node-ok { fill: #E7F4EE; stroke: #0E7A4B; stroke-width: 2; }
+      .node-hitl { fill: #FBE9EB; stroke: #D11A2A; stroke-width: 1.5; }
+      .node-reject { fill: #FBE9EB; stroke: #D11A2A; stroke-width: 2.5; }
+
+      .pill-dark { fill: #141413; }
+      .pill-light { fill: #F9F8F3; }
+      .pill-green { fill: #0E7A4B; }
+      .pill-red { fill: #D11A2A; }
+
+      .title-display {
+        font-family: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
+        font-size: 30px;
+        font-weight: 800;
+        fill: #141413;
+        letter-spacing: 1px;
+      }
+      .group-title {
+        font-family: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
+        font-size: 16px;
+        font-weight: 800;
+        fill: #141413;
+        letter-spacing: 0.6px;
+      }
+      .group-title-inv {
+        font-family: 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif;
+        font-size: 16px;
+        font-weight: 800;
+        fill: #F9F8F3;
+        letter-spacing: 0.6px;
+      }
+      .sub-mono {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 500;
+        fill: #6C6960;
+      }
+      .node-title {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 14px;
+        font-weight: 700;
+        fill: #141413;
+      }
+      .node-title-inv {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 14px;
+        font-weight: 700;
+        fill: #F9F8F3;
+      }
+      .node-title-ok {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 14px;
+        font-weight: 700;
+        fill: #0E7A4B;
+      }
+      .node-title-red {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 14px;
+        font-weight: 700;
+        fill: #D11A2A;
+      }
+      .node-detail {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 400;
+        fill: #6C6960;
+      }
+      .node-detail-inv {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 400;
+        fill: #EAE7DC;
+      }
+      .node-detail-ok {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 500;
+        fill: #0E7A4B;
+      }
+      .node-detail-red {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 500;
+        fill: #D11A2A;
+      }
+      .pill-text {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        fill: #F9F8F3;
+      }
+      .pill-text-dark {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        fill: #141413;
+      }
+      .edge-label {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 600;
+        fill: #141413;
+      }
+      .edge-label-ok {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        fill: #0E7A4B;
+      }
+      .edge-label-red {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        fill: #D11A2A;
+      }
+      .legend-box { fill: #EAE7DC; stroke: #141413; stroke-width: 1.5; }
+      .legend-text {
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 600;
+        fill: #141413;
+      }
+
+      .arrow-main { fill: none; stroke: #141413; stroke-width: 2; }
+      .arrow-ok { fill: none; stroke: #0E7A4B; stroke-width: 2; }
+      .arrow-red { fill: none; stroke: #D11A2A; stroke-width: 2; }
+      .arrow-red-dashed { fill: none; stroke: #D11A2A; stroke-width: 2; stroke-dasharray: 6 4; }
+    </style>
+
+    <marker id="arr-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#141413" />
+    </marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0E7A4B" />
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#D11A2A" />
+    </marker>
+  </defs>
+
+  <!-- Canvas & Outer Frame -->
+  <rect x="0" y="0" width="1440" height="760" class="bg-canvas" />
+  <rect x="20" y="20" width="1400" height="720" class="frame" />
+
+  <!-- Header -->
+  <g id="header">
+    <rect x="20" y="20" width="1400" height="72" class="topbar" />
+    <text x="44" y="55" class="title-display">AGENTIC DOC TRIAGE // MAIN PIPELINE FLOW</text>
+    <text x="44" y="77" class="sub-mono">FROM SUPPLIER PDF + REFERENCE SHEETS TO DETERMINISTIC ROUTING, HITL REVIEW &amp; IMMUTABLE ERP BATCH</text>
+    <rect x="1102" y="39" width="294" height="32" rx="3" fill="#F9F8F3" stroke="#141413" stroke-width="1.5" />
+    <text x="1249" y="60" text-anchor="middle" class="edge-label">[ HARD LLM BOUNDARY // 0% FALSE AUTO ]</text>
+  </g>
+
+  <!-- Layer Groupings -->
+  <g id="layer-groups">
+    <!-- Group 1: Entry & Ingestion -->
+    <rect x="40" y="112" width="234" height="528" class="group-box" />
+    <rect x="40" y="112" width="234" height="34" class="group-hdr" />
+    <text x="54" y="135" class="group-title">01 // ENTRY &amp; INGEST</text>
+
+    <!-- Group 2: LLM Boundary -->
+    <rect x="296" y="112" width="224" height="528" class="group-box-llm" />
+    <rect x="296" y="112" width="224" height="34" class="group-hdr-dark" />
+    <text x="310" y="135" class="group-title-inv">02 // LLM BOUNDARY</text>
+
+    <!-- Group 3: Deterministic Core -->
+    <rect x="544" y="112" width="424" height="528" class="group-box" />
+    <rect x="544" y="112" width="424" height="34" class="group-hdr" />
+    <text x="558" y="135" class="group-title">03 // DETERMINISTIC PYTHON CORE</text>
+
+    <!-- Group 4: Routing, HITL & ERP Output -->
+    <rect x="992" y="112" width="408" height="528" class="group-box" />
+    <rect x="992" y="112" width="408" height="34" class="group-hdr" />
+    <text x="1006" y="135" class="group-title">04 // ROUTING, HITL &amp; ERP OUTPUT</text>
+  </g>
+
+  <!-- Connectors (drawn behind nodes for clean arrowheads) -->
+  <g id="connectors">
+    <!-- 1 -> 2 -->
+    <path d="M 157 298 L 157 360" class="arrow-main" marker-end="url(#arr-dark)" />
+
+    <!-- 2 -> 3 -->
+    <path d="M 254 414 L 282 414 L 282 322 L 314 322" class="arrow-main" marker-end="url(#arr-dark)" />
+
+    <!-- 3 -> 4 -->
+    <path d="M 500 322 L 526 322 L 526 244 L 564 244" class="arrow-main" marker-end="url(#arr-dark)" />
+
+    <!-- 4 -> 5 -->
+    <path d="M 659 298 L 659 360" class="arrow-main" marker-end="url(#arr-dark)" />
+
+    <!-- 5 -> 6 -->
+    <path d="M 754 414 L 792 414" class="arrow-main" marker-end="url(#arr-dark)" />
+
+    <!-- 6 -> 5B (Self-Correct retry loop) -->
+    <path d="M 870 482 L 870 558 L 504 558" class="arrow-red-dashed" marker-end="url(#arr-red)" />
+    <rect x="598" y="534" width="204" height="20" fill="#F2F0E8" />
+    <text x="700" y="548" text-anchor="middle" class="edge-label-red">recoverable &amp; retries &lt; 1</text>
+
+    <!-- 5B -> 4 (Re-enter Deterministic Core) -->
+    <path d="M 500 536 L 534 536 L 534 268 L 564 268" class="arrow-red-dashed" marker-end="url(#arr-red)" />
+
+    <!-- 6 -> 7A (Clean -> Auto-Approve) -->
+    <path d="M 870 346 L 870 214 L 1018 214" class="arrow-ok" marker-end="url(#arr-green)" />
+    <rect x="888" y="192" width="110" height="18" fill="#F2F0E8" />
+    <text x="943" y="205" text-anchor="middle" class="edge-label-ok">0 issues (clean)</text>
+
+    <!-- 6 -> 7B (Business / Ceiling / SKU issue -> HITL) -->
+    <path d="M 948 414 L 1018 414" class="arrow-red" marker-end="url(#arr-red)" />
+    <rect x="954" y="392" width="58" height="18" fill="#F2F0E8" />
+    <text x="983" y="405" text-anchor="middle" class="edge-label-red">issues</text>
+
+    <!-- 6 -> 7C (Hard Compliance Block -> Reject) -->
+    <path d="M 910 448 L 910 568 L 1018 568" class="arrow-red-dashed" marker-end="url(#arr-red)" />
+    <rect x="916" y="546" width="90" height="18" fill="#F2F0E8" />
+    <text x="961" y="559" text-anchor="middle" class="edge-label-red">hard block</text>
+
+    <!-- 7A -> 8 (Auto-Approved -> ERP Batch) -->
+    <path d="M 1188 214 L 1304 214 L 1304 262" class="arrow-ok" marker-end="url(#arr-green)" />
+
+    <!-- 7B -> 8 (HITL Approved -> ERP Batch) -->
+    <path d="M 1188 400 L 1304 400 L 1304 388" class="arrow-ok" marker-end="url(#arr-green)" />
+    <rect x="1210" y="406" width="76" height="18" fill="#F2F0E8" />
+    <text x="1248" y="419" text-anchor="middle" class="edge-label-ok">approved</text>
+
+    <!-- 7B -> 7C (HITL Rejected) -->
+    <path d="M 1104 464 L 1104 518" class="arrow-red-dashed" marker-end="url(#arr-red)" />
+    <text x="1114" y="496" class="edge-label-red">rejected</text>
+  </g>
+
+  <!-- Step 1: Receive Inputs -->
+  <g id="step-1-inputs">
+    <rect x="60" y="190" width="194" height="108" class="node-primary" />
+    <rect x="72" y="202" width="24" height="20" rx="2" class="pill-light" />
+    <text x="84" y="216" text-anchor="middle" class="pill-text-dark">1</text>
+    <text x="104" y="217" class="node-title-inv">Receive Inputs</text>
+    <text x="72" y="244" class="node-detail-inv">PDFs + CSV/XLSX sheets</text>
+    <text x="72" y="264" class="node-detail-inv">Optional MappingHints</text>
+    <text x="72" y="284" class="node-detail-inv">CLI • API • Web UI</text>
+  </g>
+
+  <!-- Step 2: Ingest PDF -->
+  <g id="step-2-ingest">
+    <rect x="60" y="362" width="194" height="104" class="node-det" />
+    <rect x="72" y="374" width="24" height="20" rx="2" class="pill-dark" />
+    <text x="84" y="388" text-anchor="middle" class="pill-text">2</text>
+    <text x="104" y="389" class="node-title">Ingest PDF</text>
+    <text x="72" y="416" class="node-detail">pdfplumber text/tables</text>
+    <text x="72" y="436" class="node-detail">SHA-256 file hash</text>
+    <text x="72" y="454" class="node-detail">Corrupt PDF guard</text>
+  </g>
+
+  <!-- Step 3: Extract Fields (LLM) -->
+  <g id="step-3-extract">
+    <rect x="316" y="268" width="184" height="108" class="node-llm" />
+    <rect x="328" y="280" width="24" height="20" rx="2" class="pill-dark" />
+    <text x="340" y="294" text-anchor="middle" class="pill-text">3</text>
+    <text x="360" y="295" class="node-title">Extract Fields</text>
+    <text x="328" y="322" class="node-detail">OpenAI-compat. LLM</text>
+    <text x="328" y="342" class="node-detail">or Offline / Cassettes</text>
+    <text x="328" y="362" class="node-detail">Raw JSON only</text>
+  </g>
+
+  <!-- Step 5B: Bounded Self-Correct -->
+  <g id="step-5b-self-correct">
+    <rect x="316" y="502" width="184" height="104" class="node-llm-retry" />
+    <rect x="328" y="514" width="30" height="20" rx="2" class="pill-red" />
+    <text x="343" y="528" text-anchor="middle" class="pill-text">5B</text>
+    <text x="366" y="529" class="node-title-red">Self-Correct</text>
+    <text x="328" y="556" class="node-detail-red">Targeted PDF re-read</text>
+    <text x="328" y="576" class="node-detail-red">Bounded: max 1 retry</text>
+    <text x="328" y="594" class="node-detail-red">Never fabricates</text>
+  </g>
+
+  <!-- Step 4: Normalize Data -->
+  <g id="step-4-normalize">
+    <rect x="566" y="190" width="188" height="108" class="node-det" />
+    <rect x="578" y="202" width="24" height="20" rx="2" class="pill-dark" />
+    <text x="590" y="216" text-anchor="middle" class="pill-text">4</text>
+    <text x="610" y="217" class="node-title">Normalize Data</text>
+    <text x="578" y="244" class="node-detail">Dates BR→ISO &amp; CNPJ</text>
+    <text x="578" y="264" class="node-detail">Default cost center</text>
+    <text x="578" y="284" class="node-detail">Box ↔ Unit math</text>
+  </g>
+
+  <!-- Step 5: Reconcile & Validate -->
+  <g id="step-5-validate">
+    <rect x="566" y="362" width="188" height="104" class="node-det" />
+    <rect x="578" y="374" width="24" height="20" rx="2" class="pill-dark" />
+    <text x="590" y="388" text-anchor="middle" class="pill-text">5</text>
+    <text x="610" y="389" class="node-title">Reconcile</text>
+    <text x="578" y="414" class="node-detail">Vendor &amp; SKU joins</text>
+    <text x="578" y="434" class="node-detail">Mod-11 CNPJ &amp; math</text>
+    <text x="578" y="454" class="node-detail">Ceiling &amp; duplicates</text>
+  </g>
+
+  <!-- Step 6: Decision Diamond -->
+  <g id="step-6-decision">
+    <polygon points="870,346 948,414 870,482 792,414" class="node-decision" />
+    <text x="870" y="408" text-anchor="middle" class="node-title">6. EVIDENCE</text>
+    <text x="870" y="427" text-anchor="middle" class="node-title">CHECK?</text>
+  </g>
+
+  <!-- Step 7A: Auto-Approve -->
+  <g id="step-7a-auto-approve">
+    <rect x="1020" y="168" width="168" height="92" class="node-ok" />
+    <rect x="1032" y="180" width="30" height="20" rx="2" class="pill-green" />
+    <text x="1047" y="194" text-anchor="middle" class="pill-text">7A</text>
+    <text x="1069" y="195" class="node-title-ok">Auto-Approve</text>
+    <text x="1032" y="222" class="node-detail-ok">Zero LLM confidence</text>
+    <text x="1032" y="242" class="node-detail-ok">Ready for ERP batch</text>
+  </g>
+
+  <!-- Step 7B: HITL Review -->
+  <g id="step-7b-hitl">
+    <rect x="1020" y="364" width="168" height="100" class="node-hitl" />
+    <rect x="1032" y="376" width="30" height="20" rx="2" class="pill-red" />
+    <text x="1047" y="390" text-anchor="middle" class="pill-text">7B</text>
+    <text x="1069" y="391" class="node-title-red">HITL Review</text>
+    <text x="1032" y="418" class="node-detail-red">Split-screen Web UI</text>
+    <text x="1032" y="438" class="node-detail-red">Edit or override</text>
+    <text x="1032" y="454" class="node-detail-red">+ re-validation</text>
+  </g>
+
+  <!-- Step 7C: Reject / Hard Block -->
+  <g id="step-7c-reject">
+    <rect x="1020" y="520" width="168" height="92" class="node-reject" />
+    <rect x="1032" y="532" width="30" height="20" rx="2" class="pill-red" />
+    <text x="1047" y="546" text-anchor="middle" class="pill-text">7C</text>
+    <text x="1069" y="547" class="node-title-red">Hard Block</text>
+    <text x="1032" y="574" class="node-detail-red">Invalid CNPJ / Dup</text>
+    <text x="1032" y="594" class="node-detail-red">No human override</text>
+  </g>
+
+  <!-- Step 8: Dispatch ERP Batch -->
+  <g id="step-8-erp-batch">
+    <rect x="1222" y="264" width="162" height="122" class="node-ok" />
+    <rect x="1234" y="276" width="24" height="20" rx="2" class="pill-green" />
+    <text x="1246" y="290" text-anchor="middle" class="pill-text">8</text>
+    <text x="1266" y="291" class="node-title-ok">ERP Batch</text>
+    <text x="1234" y="318" class="node-detail-ok">BATCH-YYYYMMDD</text>
+    <text x="1234" y="338" class="node-detail-ok">Immutable CSV/XLSX</text>
+    <text x="1234" y="358" class="node-detail-ok">1 row per item</text>
+    <text x="1234" y="376" class="node-detail-ok">SQLite audit store</text>
+  </g>
+
+  <!-- Legend -->
+  <g id="legend">
+    <rect x="40" y="660" width="1360" height="58" class="legend-box" />
+    <text x="58" y="694" class="group-title">LEGEND</text>
+
+    <!-- Input -->
+    <rect x="150" y="679" width="22" height="20" class="node-primary" />
+    <text x="180" y="694" class="legend-text">Input / Entry</text>
+
+    <!-- Deterministic -->
+    <rect x="312" y="679" width="22" height="20" class="node-det" />
+    <text x="342" y="694" class="legend-text">Deterministic Python</text>
+
+    <!-- LLM -->
+    <rect x="528" y="679" width="22" height="20" class="node-llm" />
+    <text x="558" y="694" class="legend-text">LLM (Non-Deterministic)</text>
+
+    <!-- Decision -->
+    <polygon points="770,677 782,689 770,701 758,689" class="node-decision" />
+    <text x="792" y="694" class="legend-text">Evidence Gate</text>
+
+    <!-- Approved / ERP -->
+    <rect x="930" y="679" width="22" height="20" class="node-ok" />
+    <text x="960" y="694" class="legend-text">Approved / ERP</text>
+
+    <!-- HITL / Error / Retry -->
+    <rect x="1104" y="679" width="22" height="20" class="node-hitl" />
+    <line x1="1134" y1="689" x2="1160" y2="689" class="arrow-red-dashed" />
+    <text x="1168" y="694" class="legend-text">HITL / Block / Retry</text>
+  </g>
+</svg>
